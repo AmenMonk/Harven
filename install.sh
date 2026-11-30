@@ -71,9 +71,16 @@ fi
 source venv/bin/activate
 
 # ── 安装依赖 ──
+# ★ 2026-11-30（#1595 跨平台包）：对齐 Windows 安装器——国内走阿里云镜像，
+#   显式指定 index 使安装不依赖用户机器全局 pip 配置
 echo "📦 安装依赖（首次 3-10 分钟）..."
-pip install --upgrade pip
-pip install -r requirements.txt
+PIP_INDEX="https://mirrors.aliyun.com/pypi/simple/"
+pip install --quiet "pip==25.3" -i "$PIP_INDEX" 2>/dev/null || pip install --upgrade pip
+pip install -r requirements.txt -i "$PIP_INDEX"
+# ★ 能力五件套（OCR 识字 + 车牌识别，与 Windows 安装器同口径）：
+#   必须 --no-deps（它们声明的 opencv-python 会顶掉在用的 opencv 变体）
+pip install --no-deps rapidocr_onnxruntime==1.2.3 hyperlpr3==0.1.3 -i "$PIP_INDEX" 2>/dev/null \
+    || echo "⚠️ OCR 组件安装失败（不影响主功能，识图走云端/看图模型）"
 
 # ── 创建配置 ──
 if [ ! -f "config.yaml" ]; then

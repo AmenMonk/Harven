@@ -1,7 +1,13 @@
 # -*- coding: utf-8 -*-
 """r 系列安装包规范打包器（★ 2026-10-07 方案B 落地）
 
-用法：python pack_release.py <版本号如0.3.1> <r序号如r24> [上架] [--tier lite|standard|full] [--update-base <上一版完整包zip>]
+用法：python pack_release.py <版本号如0.3.1> <r序号如r24> [上架] [--tier lite|standard|full] [--update-base <上一版完整包zip>] [--os windows|macos|linux]
+     --os：★ 跨平台包（2026-11-30 立项，老谭令「mac/linux 标准版一键安装」）：
+       windows = 现有行为不变（bat 安装器 + staging/python/ 裸 Python 注入）← 默认
+       macos   = install.sh 安装器 + python_aarch64/ + python_x86_64/ 双架构独立 Python
+       linux   = install.sh 安装器 + python/ 独立 Python
+     铁律：同 tier 同代码树，跨平台差异=安装器与 Python 运行时；
+           模型权重注入逻辑三平台完全一致（onnx/pytorch/gguf 均跨平台）。
      --tier：★ 三档安装包（2026-11-03 立项，定版拍板）：
        lite     = yolox + 人脸底座（识图走外脑，约 90MB）
        standard = yolox + chinese-clip + 人脸底座（相册自动分类，约 0.5~0.7GB）← 默认（向后兼容 r44）
@@ -32,7 +38,12 @@ DESKTOP = os.path.join(os.environ.get('USERPROFILE', r'C:\Users\usera'), 'Deskto
 #   组1 全层级排除：构建产物/运行时，任何位置都不该进包
 EXCLUDE_DIRS_ANY = {'__pycache__', '.git', 'python', 'node_modules'}
 #   组2 仅 data/ 下排除：用户数据/大件（src 等代码区不受影响）
+#   ★ #1593(2026-11-28) 复核修正：panels 目录=面板模板（出厂即带，自检门哨兵要求 4 件），
+#     真正的个人数据是 panels/_groups|_order|_protection.json（老谭个人分组/排序/保护态）
+#     与游离 panel.json（误落盘副本）——文件级排除（见 EXCLUDE_FILES_PANEDATA），目录保留
 EXCLUDE_DIRS_IN_DATA = {'models', 'media', 'sqlite', 'downloads'}
+#   data/panels 内个人状态文件（模板目录不受影响）
+EXCLUDE_FILES_PANEDATA = {'_groups.json', '_order.json', '_protection.json', 'panel.json'}
 EXCLUDE_EXT = ('.pyc', '.pyo', '.log')
 # ★ r25 逐项检测沉淀（10-07）：测试/构建/重复配置残留，任何目录命中都不进包
 EXCLUDE_FILES = {'_writetest.txt', '_build_exit.txt', '_build_log.txt', '_build_out.txt',
@@ -106,6 +117,67 @@ DISKCACHE_WHEEL_NAME = 'diskcache-5.6.3-py3-none-any.whl'
 DISKCACHE_WHEEL_SIZE = 45_550
 DISKCACHE_WHEEL_IN_ZIP = 'wheels/llama_cpp/diskcache-5.6.3-py3-none-any.whl'
 TIERS = ('lite', 'standard', 'full')
+#   ★ 跨平台（2026-11-30）：打包目标 OS
+OS_TARGETS = ('windows', 'macos', 'linux')
+#   mac/linux 包排除项：Windows 安装器/启动器全家 + Windows 裸 Python + win 专属 wheel
+#   （gpu_selfcheck.py 保留：纯 python 脚本，非 Windows 平台无害）
+EXCLUDE_FILES_CROSS = {'安装哈文.bat', '启动HarvenAI.bat', '重启HarvenAI.bat',
+                       '创建桌面快捷方式.bat', 'silent_install.bat', '一键升级.bat',
+                       'upgrade.ps1',
+                       'python/python.exe', 'python/python313.dll', 'python/pythonw.exe'}
+#   ★ mac/linux 包必带件（Windows 包按 EXCLUDE_FILES 排除的同名文件，反向放行）
+INCLUDE_FILES_CROSS = {'install.sh', 'start.sh', 'HarvenAI.command', 'HarvenAI.desktop'}
+#   python-build-standalone 独立 Python 源目录（packer_assets，pack 时注入；
+#   install_only 解包后为 <dir>/python/ 结构，注入后包内路径：linux→python/、mac→python_{arch}/）
+PYBSD_BASE = 'H:/HarvenAI/packer_assets/pythonbsd'
+PYBSD_LINUX_X64 = os.path.join(PYBSD_BASE, 'linux_x64', 'python')
+PYBSD_MAC_ARM64 = os.path.join(PYBSD_BASE, 'macos_arm64', 'python')
+PYBSD_MAC_X64 = os.path.join(PYBSD_BASE, 'macos_x64', 'python')
+#   ★ 跨平台包注入件：mac 双击安装包装器（755）+ mac/linux 专属小白说明（pack 时写入，不落 staging）
+CROSS_INSTALL_CMD = (
+    '#!/bin/bash\n'
+    '# Harven AI macOS 双击安装器（解压后双击本文件；若被拦：右键→打开）\n'
+    'cd "$(dirname "$0")"\n'
+    'bash install.sh\n'
+    'printf "\\n按回车键关闭窗口..."\n'
+    'read _\n')
+CROSS_README = (
+    '==============================================\n'
+    ' Harven AI 哈文 - 新手安装指南（Mac / Linux 版）\n'
+    '==============================================\n'
+    '\n'
+    '【第 0 步：最重要！先解压，再安装】\n'
+    '\n'
+    ' 把整个压缩包「解压」到一个普通文件夹里（比如主目录下的 HarvenAI），\n'
+    ' 然后再安装。不要在压缩软件窗口里直接运行里面的文件。\n'
+    '\n'
+    '【Mac（苹果电脑）这样装】\n'
+    '\n'
+    ' 1) 打开解压后的文件夹，双击「安装哈文.command」\n'
+    '    · 若提示无法打开：右键点它 → 选打开 → 再点打开（只需一次）\n'
+    '    · 也可以：终端里输入 bash，后面拖入本文件，回车\n'
+    ' 2) 等安装完成（首次 3~10 分钟，需联网下载运行组件）\n'
+    ' 3) 装完后桌面会出现「HarvenAI.command」，双击即打开哈文\n'
+    '\n'
+    '【Linux 这样装】\n'
+    '\n'
+    ' 1) 终端里进入解压后的文件夹，运行： bash install.sh\n'
+    '    （或文件管理器里右键 install.sh → 在终端中运行）\n'
+    ' 2) 等安装完成（首次 3~10 分钟，需联网）\n'
+    ' 3) 装完后桌面会出现「Harven AI」图标，双击即打开\n'
+    '\n'
+    '【安装后】\n'
+    '\n'
+    ' · 浏览器地址： http://localhost:7000\n'
+    ' · 初始密码：   harven2026（登录后可在设置里改）\n'
+    ' · 需要本地 AI 大脑（可选）：装 Ollama（ollama.com），\n'
+    '   Mac：brew install ollama；Linux：curl -fsSL https://ollama.com/install.sh | sh\n'
+    '\n'
+    '【常见问题】\n'
+    '\n'
+    ' · 双击没反应 / 权限不够：终端里进入本文件夹，运行 bash install.sh\n'
+    ' · 手机远程连接：哈文 → 设置 → 高级功能 → 手机+公网，按页面提示配对\n'
+    ' · 报错看不懂：把终端里最后几行字拍照发给客服/社区即可\n')
 
 
 def md5_of(path):
@@ -136,6 +208,16 @@ def main():
         if _ui + 1 < len(sys.argv):
             update_base = sys.argv[_ui + 1]
     today = datetime.date.today().strftime('%Y%m%d')
+    # ★ 跨平台参数（2026-11-30）：默认 windows 行为不变
+    os_target = 'windows'
+    if '--os' in sys.argv:
+        _oi = sys.argv.index('--os')
+        if _oi + 1 < len(sys.argv):
+            os_target = sys.argv[_oi + 1].lower()
+    if os_target not in OS_TARGETS:
+        print(f'❌ os 必须是 {OS_TARGETS} 之一，收到：{os_target}'); sys.exit(1)
+    is_cross = os_target in ('macos', 'linux')
+    _os_tag = {'windows': 'Windows', 'macos': 'macOS', 'linux': 'Linux'}[os_target]
 
     # 1. 版本户口校验
     sys.path.insert(0, 'H:/HarvenAI')
@@ -146,8 +228,8 @@ def main():
         sys.exit(1)
     print(f'✅ 版本户口一致：{APP_VERSION}（{rtag}）')
 
-    # 2. 打包（★ 三档：包名带 tier 段）
-    zip_path = os.path.join(DESKTOP, f'HarvenAI_v{ver}_{tier}_Windows_{today}_{rtag}.zip')
+    # 2. 打包（★ 三档：包名带 tier 段；跨平台：包名带 OS 段）
+    zip_path = os.path.join(DESKTOP, f'HarvenAI_v{ver}_{tier}_{_os_tag}_{today}_{rtag}.zip')
     if os.path.exists(zip_path):
         os.remove(zip_path)
     n = 0
@@ -160,13 +242,33 @@ def main():
             dirs[:] = [d for d in dirs if d not in EXCLUDE_DIRS_ANY
                        and not (in_data and d in EXCLUDE_DIRS_IN_DATA)]
             for f in files:
-                if f.endswith(EXCLUDE_EXT) or f in EXCLUDE_FILES:
+                if f.endswith(EXCLUDE_EXT):
+                    continue
+                # ★ 跨平台：mac/linux 包排除 Windows 安装器全家，反向放行 shell 安装器
+                #   （INCLUDE_FILES_CROSS 优先于 EXCLUDE_FILES；windows 分支行为不变）
+                if is_cross:
+                    if f.endswith('.bat') or f in EXCLUDE_FILES_CROSS:
+                        continue
+                    if f in EXCLUDE_FILES and f not in INCLUDE_FILES_CROSS:
+                        continue
+                    if f == 'README.txt':
+                        continue  # Windows 视角的新手指南不进跨平台包，后面注入 mac/linux 专属版
+                elif f in EXCLUDE_FILES:
                     continue
                 if any(fnmatch.fnmatch(f, _p) for _p in EXCLUDE_PATTERNS):
                     continue
+                # ★ #1593：data/panels 顶层个人状态文件不进包（模板目录保留）
+                if in_data and rel_root == 'data/panels' and f in EXCLUDE_FILES_PANEDATA:
+                    continue
                 full = os.path.join(root, f)
                 rel = os.path.relpath(full, STAGING)
-                if rel == 'version.json':
+                if is_cross and f in INCLUDE_FILES_CROSS:
+                    # ★ 跨平台：安装器/启动器带 755 执行位（双击与 bash 直跑都可用）
+                    _zi = zipfile.ZipInfo(rel.replace('\\', '/'))
+                    _zi.external_attr = 0o755 << 16
+                    with open(full, 'rb') as _fh:
+                        zf.writestr(_zi, _fh.read())
+                elif rel == 'version.json':
                     # ★ 三档终检补丁（2026-11-04）：包内 version.json 原件注入 tier
                     #   （此前只注清单包副本，包内漏 tier——D2 终检项实锤后修）
                     try:
@@ -180,11 +282,47 @@ def main():
                     zf.write(full, rel)
                 n += 1
     # ★ r43 2.2 捆绑注入（B 方案）：裸 Python + YoloX 权重（直接续写同一 zip）
+    #   ★ 跨平台：mac/linux 包不注入 Windows 裸 Python，改注入 python-build-standalone
     n_py = 0
     py_src = os.path.join(STAGING, 'python')
     py_exe = os.path.join(py_src, 'python.exe')
     with zipfile.ZipFile(zip_path, 'a', zipfile.ZIP_DEFLATED) as zf:
-        if os.path.exists(py_exe):
+        if is_cross:
+            _py_injects = ([('python', PYBSD_LINUX_X64)] if os_target == 'linux'
+                           else [('python_aarch64', PYBSD_MAC_ARM64), ('python_x86_64', PYBSD_MAC_X64)])
+            for _zip_dir, _py_dir in _py_injects:
+                _py_bin = os.path.join(_py_dir, 'bin', 'python3.13')
+                if not os.path.exists(_py_bin):
+                    print(f'⛔ 跨平台 Python 缺失：{_py_bin} 不存在，拒绝出包！')
+                    sys.exit(1)
+                _cnt = 0
+                for root, dirs, files in os.walk(_py_dir):
+                    rel_root = os.path.relpath(root, _py_dir).replace('\\', '/')
+                    dirs[:] = [d for d in dirs if d != '__pycache__']
+                    for f in files:
+                        if f.endswith(EXCLUDE_EXT):
+                            continue
+                        full = os.path.join(root, f)
+                        _arc = _zip_dir + '/' + os.path.relpath(full, _py_dir).replace('\\', '/')
+                        if rel_root == 'bin':
+                            # ★ bin/ 下全是可执行/入口脚本，zip 不保留 Unix 权限位，统一补 755
+                            #   （python3.13 无执行位 → 安装器 -m venv 直接 permission denied）
+                            _zi = zipfile.ZipInfo(_arc)
+                            _zi.external_attr = 0o755 << 16
+                            with open(full, 'rb') as _fh:
+                                zf.writestr(_zi, _fh.read())
+                        else:
+                            zf.write(full, _arc)
+                        _cnt += 1
+                n_py += _cnt
+                print(f'✅ 跨平台 Python 注入：{_zip_dir}/ {_cnt} 个文件（python-build-standalone 3.13.18）')
+            # ★ 跨平台注入件：mac 双击安装器 + mac/linux 专属 README（均 755/正常位）
+            _zi = zipfile.ZipInfo('安装哈文.command')
+            _zi.external_attr = 0o755 << 16
+            zf.writestr(_zi, CROSS_INSTALL_CMD)
+            zf.writestr('README.txt', CROSS_README)
+            print('✅ 跨平台注入件：安装哈文.command（mac 双击安装）+ README.txt（mac/linux 小白指南）')
+        elif os.path.exists(py_exe):
             for root, dirs, files in os.walk(py_src):
                 rel_root = os.path.relpath(root, py_src).replace('\\', '/')
                 dirs[:] = [d for d in dirs if d != '__pycache__'
@@ -321,12 +459,21 @@ def main():
         'static/spa/index.html',
         'static/spa/sw.js',
         'config.example.yaml',
-        '启动HarvenAI.bat',
         'requirements.txt',
-        # ★ r43 B 方案捆绑件哨兵（裸 Python + YoloX 权重必须随包）
-        'python/python.exe',
-        'python/python313.dll',
-        'python/Lib/os.py',            # 标准库抽检（venv/ensurepip 依赖 stdlib 完整）
+    ]
+    # ★ 跨平台：Python 哨兵与安装器哨兵按 OS 分家（2026-11-30）
+    if is_cross:
+        MUST_HAVE += ['install.sh', 'start.sh']
+        if os_target == 'linux':
+            MUST_HAVE += ['python/bin/python3.13', 'python/lib/python3.13/os.py',
+                          'HarvenAI.desktop']
+        else:
+            MUST_HAVE += ['python_aarch64/bin/python3.13', 'python_x86_64/bin/python3.13',
+                          'HarvenAI.command', 'HarvenAI.desktop']
+    else:
+        MUST_HAVE += ['python/python.exe', 'python/python313.dll', 'python/Lib/os.py',
+                      '启动HarvenAI.bat']
+    MUST_HAVE += [
         'data/models/vision/yolox/yolox_s.onnx',
         # ★ 2026-11-27 拍板：人脸底座三档全随包（YuNet+SFace），缺一拒出包
         'data/models/vision/face/face_detection_yunet_2023mar.onnx',
@@ -404,60 +551,64 @@ def main():
     print(f'✅ 自检门通过：{len(MUST_HAVE)} 关键文件齐 + data/models 未泄漏')
     print(f'✅ 打包完成：{os.path.basename(zip_path)}  {size_mb:.2f}MB  {n} 条目  MD5 {md5}')
 
-    # 3. 云端清单同步包（version.json + 龙虾说明）
-    # ★ 2026-10-10 定版拍板「不要精简版」：云端清单直接复用安装包内的完整 version.json
-    #   （带日期/详细 changelog/min_harven_version），老用户检查更新能看到完整更新内容。
-    #   ★ 逐字节原样复制（loads→dump 会变序列化格式），读不到才退回精简兜底，出包永不中断。
-    vj_raw = None
-    try:
-        with zipfile.ZipFile(zip_path) as _z:
-            if 'version.json' in _z.namelist():
-                vj_raw = _z.read('version.json')
-    except Exception as _e:
-        print(f'⚠️ 安装包内 version.json 读取失败（{_e}），清单退回精简版')
-    vdir = os.path.join(DESKTOP, f'_version_sync_{rtag}_{tier}')
-    os.makedirs(vdir, exist_ok=True)
-    vj_path = os.path.join(vdir, 'version.json')
-    if vj_raw and json.loads(vj_raw).get('version'):
-        # ★ r37 清单修复（10-11）：清单副本注入 package_md5/package_file 供龙虾覆盖后核对。
-        #   安装包内原件不注入——zip 自身 MD5 无法写进 zip 内的文件（鸡生蛋）；
-        #   清单包在安装包建成后生成，此时 MD5 已知，只注清单侧。
-        try:
-            _vj = json.loads(vj_raw)
-            _vj['package_md5'] = md5
-            _vj['package_file'] = os.path.basename(zip_path)
-            _vj['tier'] = tier   # ★ 三档：更新器按档推送（#1360 扩展，立项铁律）
-            with open(vj_path, 'w', encoding='utf-8') as f:
-                json.dump(_vj, f, ensure_ascii=False, indent=2)
-        except Exception:
-            with open(vj_path, 'wb') as f:
-                f.write(vj_raw)
+    # 3. 云端清单同步包（version.json + 龙虾说明）——仅 Windows 包生成
+    #    （云端 /version.json 单槽位只指向 Windows 主包；mac/linux 包走 Hub 列表下载，不进清单）
+    if is_cross:
+        print(f'ℹ️ 跨平台包：跳过云端清单同步包（清单单槽位只指向 Windows 主包）')
     else:
-        vj = {
-            'version': APP_VERSION,
-            'url': 'https://harvenhub.com',
-            'changelog': f'HarvenAI v{APP_VERSION} {rtag}（{today}）',
-        }
-        with open(vj_path, 'w', encoding='utf-8') as f:
-            json.dump(vj, f, ensure_ascii=False)
-    readme = os.path.join(vdir, 'README.txt')  # ★ Linux 解压中文文件名乱码（统计包教训），部署类说明一律 ASCII 名
-    with open(readme, 'w', encoding='utf-8') as f:
-        f.write(
-            '【龙虾部署 · 云端版本清单更新】\n'
-            '【2026-10-10 更新：version.json 已动态化（统计AB），改挂载卷文件，不是 web 根目录！】\n'
-            '1. 把本目录 version.json 覆盖到服务器 Docker 挂载卷：\n'
-            '       <hub目录>/hubdata/version_manifest.json\n'
-            '   （即容器内 /app/app/storage/version_manifest.json；ls 同目录应能见到 harvenhub.db）\n'
-            f'2. 验证：浏览器打开 https://harvenhub.com/version.json 应显示 version={APP_VERSION}\n'
-            f'   核对：version.json 的 package_md5 应为 {md5}\n'
-            '3. 即刻生效，无需重启容器（每次请求现读该文件）\n')
-    sync_zip = os.path.join(DESKTOP, f'HarvenHub_version清单_{rtag}_{tier}_v{APP_VERSION}_{today}.zip')
-    if os.path.exists(sync_zip):
-        os.remove(sync_zip)
-    with zipfile.ZipFile(sync_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
-        zf.write(vj_path, 'version.json')
-        zf.write(readme, 'README.txt')
-    print(f'✅ 云端清单同步包：{os.path.basename(sync_zip)}（转龙虾覆盖即生效）')
+        # ★ 2026-10-10 定版拍板「不要精简版」：云端清单直接复用安装包内的完整 version.json
+        #   （带日期/详细 changelog/min_harven_version），老用户检查更新能看到完整更新内容。
+        #   ★ 逐字节原样复制（loads→dump 会变序列化格式），读不到才退回精简兜底，出包永不中断。
+        vj_raw = None
+        try:
+            with zipfile.ZipFile(zip_path) as _z:
+                if 'version.json' in _z.namelist():
+                    vj_raw = _z.read('version.json')
+        except Exception as _e:
+            print(f'⚠️ 安装包内 version.json 读取失败（{_e}），清单退回精简版')
+        vdir = os.path.join(DESKTOP, f'_version_sync_{rtag}_{tier}')
+        os.makedirs(vdir, exist_ok=True)
+        vj_path = os.path.join(vdir, 'version.json')
+        if vj_raw and json.loads(vj_raw).get('version'):
+            # ★ r37 清单修复（10-11）：清单副本注入 package_md5/package_file 供龙虾覆盖后核对。
+            #   安装包内原件不注入——zip 自身 MD5 无法写进 zip 内的文件（鸡生蛋）；
+            #   清单包在安装包建成后生成，此时 MD5 已知，只注清单侧。
+            try:
+                _vj = json.loads(vj_raw)
+                _vj['package_md5'] = md5
+                _vj['package_file'] = os.path.basename(zip_path)
+                _vj['tier'] = tier   # ★ 三档：更新器按档推送（#1360 扩展，立项铁律）
+                with open(vj_path, 'w', encoding='utf-8') as f:
+                    json.dump(_vj, f, ensure_ascii=False, indent=2)
+            except Exception:
+                with open(vj_path, 'wb') as f:
+                    f.write(vj_raw)
+        else:
+            vj = {
+                'version': APP_VERSION,
+                'url': 'https://harvenhub.com',
+                'changelog': f'HarvenAI v{APP_VERSION} {rtag}（{today}）',
+            }
+            with open(vj_path, 'w', encoding='utf-8') as f:
+                json.dump(vj, f, ensure_ascii=False)
+        readme = os.path.join(vdir, 'README.txt')  # ★ Linux 解压中文文件名乱码（统计包教训），部署类说明一律 ASCII 名
+        with open(readme, 'w', encoding='utf-8') as f:
+            f.write(
+                '【龙虾部署 · 云端版本清单更新】\n'
+                '【2026-10-10 更新：version.json 已动态化（统计AB），改挂载卷文件，不是 web 根目录！】\n'
+                '1. 把本目录 version.json 覆盖到服务器 Docker 挂载卷：\n'
+                '       <hub目录>/hubdata/version_manifest.json\n'
+                '   （即容器内 /app/app/storage/version_manifest.json；ls 同目录应能见到 harvenhub.db）\n'
+                f'2. 验证：浏览器打开 https://harvenhub.com/version.json 应显示 version={APP_VERSION}\n'
+                f'   核对：version.json 的 package_md5 应为 {md5}\n'
+                '3. 即刻生效，无需重启容器（每次请求现读该文件）\n')
+        sync_zip = os.path.join(DESKTOP, f'HarvenHub_version清单_{rtag}_{tier}_v{APP_VERSION}_{today}.zip')
+        if os.path.exists(sync_zip):
+            os.remove(sync_zip)
+        with zipfile.ZipFile(sync_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
+            zf.write(vj_path, 'version.json')
+            zf.write(readme, 'README.txt')
+        print(f'✅ 云端清单同步包：{os.path.basename(sync_zip)}（转龙虾覆盖即生效）')
 
     # 4. 可选上架
     if do_upload:
