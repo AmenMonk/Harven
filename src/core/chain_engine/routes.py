@@ -30,6 +30,10 @@ from .registry import get_registry
 from .logistics import get_logistics
 from .orchestrator import get_orchestrator
 
+# ★ #1610：动态根目录（src/core/chain_engine/ → parents[3] = 哈文根）
+from pathlib import Path
+_ROOT = Path(__file__).resolve().parents[3]
+
 bp = Blueprint("chain_workshop", __name__, url_prefix="/api/chains")
 
 
@@ -252,7 +256,7 @@ def test_recipe(recipe_id: str):
 
 
 # ══ 试跑样例库（按首环输入类型取样）═══════════════════════════
-_SAMPLES_DIR = r"H:\HarvenAI\data\chains\samples"
+_SAMPLES_DIR = _ROOT / "data" / "chains" / "samples"
 
 
 def _effective_input_type(r) -> str:
@@ -331,7 +335,7 @@ def _rotated_sample(image_path: str) -> str | None:
 def _latest_photo() -> str | None:
     """样例兜底：图片库最近一张（photo_center 统一索引）→ data/media 扫盘 → 测试样例图。"""
     from pathlib import Path
-    root = Path(r"H:\HarvenAI")
+    root = _ROOT
     try:
         from src.core.photo_center import scan_photos
         items = scan_photos(limit=1)

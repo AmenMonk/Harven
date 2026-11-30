@@ -8,14 +8,21 @@
 ::     into mojibake under the GBK console). Chinese guide: README.txt
 ::   - Desktop shortcut resolves the launcher by wildcard, so it
 ::     works no matter where the folder is extracted
+:: #1592 (2026-11-28): wildcard also matched the RESTART bat (folder ships
+::     both). Fix: skip any HarvenAI bat whose content has "taskkill"
+::     (restart script signature; ASCII-safe, no Chinese hardcoding).
 :: ============================================================
 title Harven AI - Install Wizard
 cd /d "%~dp0"
 
 :: ---------- resolve launcher (startup bat) ----------
 set "LAUNCH_BAT="
-for %%F in ("%~dp0*HarvenAI.bat") do set "LAUNCH_BAT=%%~fF"
-if not defined LAUNCH_BAT for /f "delims=" %%F in ('powershell -NoProfile -Command "Get-ChildItem -LiteralPath '%~dp0' -Filter '*.bat' | Where-Object { $_.Name -match 'HarvenAI' } | Select-Object -First 1 -ExpandProperty FullName"') do set "LAUNCH_BAT=%%F"
+rem #1592: only a bat WITHOUT "taskkill" inside counts as the launcher
+for %%F in ("%~dp0*HarvenAI.bat") do (
+    findstr /I /C:"taskkill" "%%~fF" >nul 2>&1
+    if errorlevel 1 set "LAUNCH_BAT=%%~fF"
+)
+if not defined LAUNCH_BAT for /f "delims=" %%F in ('powershell -NoProfile -Command "Get-ChildItem -LiteralPath '%~dp0' -Filter '*HarvenAI.bat' | Where-Object { -not (Select-String -Path $_.FullName -Pattern 'taskkill' -Quiet) } | Select-Object -First 1 -ExpandProperty FullName"') do set "LAUNCH_BAT=%%F"
 
 :: ---------- [1/5] locate Python ----------
 echo.

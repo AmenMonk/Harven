@@ -1,6 +1,6 @@
 import os
 
-SKILLS_DIR = 'H:/HarvenAI/data/skills'
+SKILLS_DIR = str(__import__('pathlib').Path(__file__).resolve().parent / 'data' / 'skills')
 print("=== HarvenAI Skills ===\n")
 
 for item in sorted(os.listdir(SKILLS_DIR)):

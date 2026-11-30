@@ -12,7 +12,11 @@ import sqlite3
 import threading
 import time
 
-DB_PATH = r"H:\HarvenAI\data\sqlite\lingzhi.db"
+# ★ #1610：动态根目录（src/core/chain_engine/ → parents[3] = 哈文根）
+from pathlib import Path
+_ROOT = Path(__file__).resolve().parents[3]
+
+DB_PATH = str(_ROOT / "data" / "sqlite" / "lingzhi.db")
 
 _DDL = """
 CREATE TABLE IF NOT EXISTS chains_log (

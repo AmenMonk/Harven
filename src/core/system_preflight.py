@@ -19,6 +19,9 @@ import sqlite3
 import time
 from pathlib import Path
 
+# ★ #1610：动态根目录（src/core/ → parents[2] = 哈文根）
+_ROOT = Path(__file__).resolve().parents[2]
+
 logger = logging.getLogger(__name__)
 
 # 触发词（保守集：都是「查哈文自己」的问法，不撞家人健康/事务场景）
@@ -109,7 +112,7 @@ def _collect_disk(lines):
 
 def _collect_data(lines):
     try:
-        c = sqlite3.connect(r'H:\HarvenAI\data\sqlite\lingzhi.db')
+        c = sqlite3.connect(str(_ROOT / 'data' / 'sqlite' / 'lingzhi.db'))
         tabs = [r[0] for r in c.execute(
             "select name from sqlite_master where type='table' and name like 'panel_%'")]
         rich = []
@@ -128,7 +131,7 @@ def _collect_data(lines):
 
 def _collect_vision(lines):
     try:
-        base = Path(r'H:\HarvenAI\data\models\vision')
+        base = _ROOT / 'data' / 'models' / 'vision'
         y = (base / 'yolox' / 'yolox_s.onnx').is_file()
         c1 = (base / 'chinese-clip' / 'pytorch_model.bin').is_file()
         lines.append(f"- 图片理解底座: yolox {'✅' if y else '❌'} / chinese-clip {'✅' if c1 else '❌'}"
@@ -146,7 +149,7 @@ def _collect_vision(lines):
 
 def _collect_junk(lines):
     try:
-        root = Path(r'H:\HarvenAI')
+        root = _ROOT
         junk = [f.name for f in root.iterdir() if f.is_file() and
                 (f.name.startswith(('check', 'selfcheck', '_tmp', 'test_')) or
                  (f.suffix == '.log'))]

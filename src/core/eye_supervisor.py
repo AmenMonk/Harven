@@ -52,7 +52,7 @@ def _find_eye() -> tuple:
     if env:
         cands.append(Path(env))
     try:
-        ai_root = Path(__file__).resolve().parent.parent.parent   # 哈文根（如 H:\HarvenAI）
+        ai_root = Path(__file__).resolve().parent.parent.parent   # 哈文根
         cands.append(ai_root.parent / "HarvenEye")                # 同盘同级（合并默认布局）
     except Exception:
         pass

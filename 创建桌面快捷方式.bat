@@ -4,7 +4,11 @@ setlocal enabledelayedexpansion
 set "DP=%~dp0"
 set "LAUNCH="
 rem ASCII-only: find the launcher dynamically (name has Chinese chars, never hardcode it)
-for %%f in ("%DP%*HarvenAI*.bat") do set "LAUNCH=%%~nxf"
+rem #1592: skip restart bat - its content has "taskkill", the launcher does not
+for %%f in ("%DP%*HarvenAI*.bat") do (
+    findstr /I /C:"taskkill" "%%~ff" >nul 2>&1
+    if errorlevel 1 set "LAUNCH=%%~nxf"
+)
 if not defined LAUNCH (
     echo ERROR: HarvenAI launcher bat not found next to this script.
     pause

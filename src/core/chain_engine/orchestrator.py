@@ -12,6 +12,8 @@
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import threading
 import time
 import uuid
@@ -21,6 +23,9 @@ from .registry import get_registry
 from .residency import get_pool
 from .logistics import get_logistics
 from . import channels as ch
+
+# ★ #1610：动态根目录（src/core/chain_engine/ → parents[3] = 哈文根）
+_ROOT = Path(__file__).resolve().parents[3]
 
 
 # ══ 打包执行器注册表（迁移期包装现有链路）══════════════════════
@@ -99,7 +104,7 @@ def _get_shared_pipeline():
     注意导入路径必须与 vision_link 一致（src.vision.*），否则会产生第二个
     模块实例→第二套引擎→显存翻倍（冒烟测试实测 9.1GB 教训）。"""
     import sys
-    root = r"H:\HarvenAI"
+    root = str(_ROOT)
     if root not in sys.path:
         sys.path.insert(0, root)
     try:
@@ -220,7 +225,7 @@ class Orchestrator:
         #   同口径），防 config 自导线抢跑造成双载；失败不动配置（幂等便宜）
         try:
             import sys as _sys
-            root = r"H:\HarvenAI"
+            root = str(_ROOT)
             if root not in _sys.path:
                 _sys.path.insert(0, root)
             from src.core import vision_link as _vl

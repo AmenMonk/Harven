@@ -122,6 +122,6 @@ def generate(user_message: str, params: dict) -> dict:
     return {{
         'success': False,
         'error': '未实现。请编辑 generate() 函数添加模型调用逻辑。\n'
-                 '参考: H:\\\\HarvenAI\\\\skills\\\\agent_template.py'
+                 '参考: skills/agent_template.py（哈文根目录下）'
     }}
 '''

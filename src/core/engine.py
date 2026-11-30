@@ -4483,7 +4483,7 @@ SUGGEST:吉他适合多种风格。\\n我建议：民谣 + 吉他 + 90BPM + 平�
 
 ## 📂 哈文项目目录结构（检测时用这些路径！）
 ```
-H:\\HarvenAI/
+__HARVEN_ROOT__/
 ├── web_app.py          ← 主程序入口（Flask）
 ├── config.yaml         ← 配置文件
 ├── src/core/engine.py  ← 对话引擎
@@ -4551,7 +4551,7 @@ with open(os.path.join('skills', 'my_skill.md'), 'w', encoding='utf-8') as f:
     f.write(content)
 ```
 创建后系统会自动热加载。
-"""
+""".replace("__HARVEN_ROOT__", str(BASE_DIR))
 
         # ★ Agent 覆盖：如果有 Agent 专属 prompt，优先使用
         if _agent_override_prompt:

@@ -18,8 +18,10 @@ from __future__ import annotations
 import base64
 import time
 from pathlib import Path
+# ★ #1610：动态根目录（src/core/chain_engine/ → parents[3] = 哈文根）
+_ROOT = Path(__file__).resolve().parents[3]
 
-_TMP_DIR = Path(r"H:\HarvenAI\data\chains\tmp")
+_TMP_DIR = _ROOT / "data" / "chains" / "tmp"
 _PROMPT_HEAD = (
     "这是对一段视频的逐关键帧识别结果（JSON）+ 首末关键帧照片。"
     "请用大白话总结这段视频讲了什么（2~4 句），点出场景变化和主要对象，"

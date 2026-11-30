@@ -18,6 +18,10 @@
 """
 from __future__ import annotations
 
+# ★ #1610：动态根目录（src/core/chain_engine/ → parents[3] = 哈文根）
+from pathlib import Path
+_ROOT = Path(__file__).resolve().parents[3]
+
 import json
 import logging
 import time
@@ -28,7 +32,7 @@ from .registry import get_registry
 
 logger = logging.getLogger(__name__)
 
-_SAMPLE_ROOT_HINT = r"H:\HarvenAI\data\chains\samples"
+_SAMPLE_ROOT_HINT = str(_ROOT / "data" / "chains" / "samples")
 
 
 # ══ 事实收集 ═════════════════════════════════════════════════

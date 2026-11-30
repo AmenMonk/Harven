@@ -9,6 +9,12 @@ from __future__ import annotations
 
 import threading
 import time
+from pathlib import Path
+
+# ★ #1610：动态根目录（本文件在 src/core/chain_engine/ 下 → parents[3] = 哈文根），
+# 不再硬编码安装盘符（用户可能装在任意路径）
+_ROOT = Path(__file__).resolve().parents[3]
+_SRC = _ROOT / "src"
 
 
 class ChannelError(Exception):
@@ -39,10 +45,10 @@ class InternalAdapter(BaseAdapter):
 
     def load(self, model_id: str):
         import sys
-        if r"H:\HarvenAI" not in sys.path:
-            sys.path.insert(0, r"H:\HarvenAI")
-        if r"H:\HarvenAI\src" not in sys.path:
-            sys.path.insert(0, r"H:\HarvenAI\src")
+        if str(_ROOT) not in sys.path:
+            sys.path.insert(0, str(_ROOT))
+        if str(_SRC) not in sys.path:
+            sys.path.insert(0, str(_SRC))
         from src.vision.engines.yolox_engine import YoloxEngine
         from src.vision.engines.clip_engine import ClipEngine
         from src.vision.engines.face_engine import FaceEngine
@@ -79,10 +85,10 @@ def resolve_vision_gguf(model_id: str) -> dict:
       ③ 都没有 → ChannelError（B10：缺模型如实报错，不偷换）
     目录里主模型=非 mmproj 的最大 GGUF；mmproj=带 mmproj 的 GGUF。"""
     import sys
-    if r"H:\HarvenAI" not in sys.path:
-        sys.path.insert(0, r"H:\HarvenAI")
-    if r"H:\HarvenAI\src" not in sys.path:
-        sys.path.insert(0, r"H:\HarvenAI\src")
+    if str(_ROOT) not in sys.path:
+        sys.path.insert(0, str(_ROOT))
+    if str(_SRC) not in sys.path:
+        sys.path.insert(0, str(_SRC))
     mid = model_id.split(":", 1)[1] if model_id.startswith("llama_cpp:") else model_id
     label = mid
     dir_name = mid
@@ -113,10 +119,10 @@ class LlamaCppAdapter(BaseAdapter):
 
     def load(self, model_id: str):
         import sys
-        if r"H:\HarvenAI" not in sys.path:
-            sys.path.insert(0, r"H:\HarvenAI")
-        if r"H:\HarvenAI\src" not in sys.path:
-            sys.path.insert(0, r"H:\HarvenAI\src")
+        if str(_ROOT) not in sys.path:
+            sys.path.insert(0, str(_ROOT))
+        if str(_SRC) not in sys.path:
+            sys.path.insert(0, str(_SRC))
         from src.vision.engines.vlm_engine import build_understand_engine_for
         # ★ #1589（2026-11-27 P0）：按链里选的模型解析盘上 GGUF——旧实现无视 model_id，
         #   一律 build_understand_engine()→全局理解槽→被自导线/钉选偷换成另一份模型
@@ -275,10 +281,10 @@ class _CloudSlot:
         # 迁移期：云推理统一走现有外脑通道（multi_models current / camp vision），
         # 通道适配在此只做记账与超时包装；直连改造随账单链迁移做。
         import sys
-        if r"H:\HarvenAI" not in sys.path:
-            sys.path.insert(0, r"H:\HarvenAI")
-        if r"H:\HarvenAI\src" not in sys.path:
-            sys.path.insert(0, r"H:\HarvenAI\src")
+        if str(_ROOT) not in sys.path:
+            sys.path.insert(0, str(_ROOT))
+        if str(_SRC) not in sys.path:
+            sys.path.insert(0, str(_SRC))
         from core import model_manager as mm
         t0 = time.perf_counter()
         text = mm.chat_cloud(payload.get("prompt", "")) if hasattr(mm, "chat_cloud") else ""
@@ -302,8 +308,8 @@ class VerticalAdapter(BaseAdapter):
 
     def load(self, model_id: str):
         import sys
-        if r"H:\HarvenAI" not in sys.path:
-            sys.path.insert(0, r"H:\HarvenAI")
+        if str(_ROOT) not in sys.path:
+            sys.path.insert(0, str(_ROOT))
         from src.core import vertical_api as va
         vert_id = model_id.split(":", 1)[1] if ":" in model_id else model_id
         m = next((x for x in (getattr(va, "_BUILTIN_MODELS", []) or [])

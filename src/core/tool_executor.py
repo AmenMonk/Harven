@@ -207,7 +207,7 @@ def execute_python_code(code: str, timeout: int = MAX_EXEC_TIME) -> dict:
     #   不认 subprocess cwd 也不认 os.chdir() — 只认 绝对路径。
     #   所以用 monkey-patch 让 os.startfile() 自动把相对路径转绝对路径。
     #   注意：用 repr() 生成安全的字符串字面量，避免 \\ 转义问题。
-    _proot_repr = repr(str(PROJECT_ROOT))  # e.g. 'H:\\\\HarvenAI' → 代码中 'H:\\HarvenAI'
+    _proot_repr = repr(str(PROJECT_ROOT))  # e.g. 'D:\\\\HarvenAI' → 代码中 'D:\\HarvenAI'
     _proot_str = str(PROJECT_ROOT).replace("\\", "/")
     _patch = (
         # ★ 2026-07-21: 加载独立性模块，让子进程也有出站白名单保护

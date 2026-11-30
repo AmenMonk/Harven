@@ -5,6 +5,8 @@ Harven AI - 安全防护模块
 """
 
 import logging
+
+from pathlib import Path
 logger = logging.getLogger(__name__)
 import os
 import json
@@ -34,8 +36,9 @@ DANGEROUS_COMMANDS = [
 ]
 
 # 允许的路径前缀（安全模式下只能操作这些目录）
+_HARVEN_ROOT_FWD = str(Path(__file__).resolve().parents[2]).replace('\\', '/') + '/'
 ALLOWED_PATHS = [
-    'H:/HarvenAI/',
+    _HARVEN_ROOT_FWD,
     'H:/HarvenHub/',
     'c:/users/usera/workbuddy/',
     os.path.expanduser('~/.cache/huggingface/'),  # HF缓存（读模型用）

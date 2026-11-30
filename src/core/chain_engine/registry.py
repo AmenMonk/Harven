@@ -16,6 +16,10 @@ from pathlib import Path
 
 from . import recipe as recipe_mod
 
+# ★ #1610：动态根目录（src/core/chain_engine/ → parents[3] = 哈文根）
+_ROOT = Path(__file__).resolve().parents[3]
+_SRC = _ROOT / "src"
+
 # ══ 底座内部件（哈文图片智能 · 底座预置层，装机即有）══════════════
 # vram 估值为进程内工作集近似值（体检口径；YOLOX onnx ~0.3G / CLIP ~0.5G / SFace ~0.3G）
 BASE_MODELS = [
@@ -106,10 +110,10 @@ class Registry:
         out = []
         try:
             import sys
-            if r"H:\HarvenAI" not in sys.path:
-                sys.path.insert(0, r"H:\HarvenAI")
-            if r"H:\HarvenAI\src" not in sys.path:
-                sys.path.insert(0, r"H:\HarvenAI\src")
+            if str(_ROOT) not in sys.path:
+                sys.path.insert(0, str(_ROOT))
+            if str(_SRC) not in sys.path:
+                sys.path.insert(0, str(_SRC))
             from src.vision import catalog as vc
             for e in vc.CATALOG:
                 if not e.get("enabled"):
@@ -153,7 +157,7 @@ class Registry:
         out = []
         try:
             import json as _json
-            p = Path(r"H:\HarvenAI\data\multi_models.json")
+            p = (_ROOT / "data" / "multi_models.json")
             if p.exists():
                 data = _json.loads(p.read_text(encoding="utf-8"))
                 for m in (data.get("models") or []):
@@ -180,8 +184,8 @@ class Registry:
         out = []
         try:
             import sys
-            if r"H:\HarvenAI" not in sys.path:
-                sys.path.insert(0, r"H:\HarvenAI")
+            if str(_ROOT) not in sys.path:
+                sys.path.insert(0, str(_ROOT))
             from src.core import vertical_api as va
             seen = set()
             pool = list(getattr(va, "_BUILTIN_MODELS", []) or [])
@@ -340,7 +344,7 @@ class Registry:
 _registry: Registry | None = None
 _reg_lock = threading.Lock()
 
-CHAINS_DIR = r"H:\HarvenAI\data\chains"
+CHAINS_DIR = _ROOT / "data" / "chains"
 
 
 def get_registry() -> Registry:

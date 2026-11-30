@@ -14,6 +14,11 @@ import time
 
 from . import channels as ch
 
+# ★ #1610：动态根目录（src/core/chain_engine/ → parents[3] = 哈文根）
+from pathlib import Path as _Path
+_ROOT = _Path(__file__).resolve().parents[3]
+_SRC = _ROOT / "src"
+
 
 class VramShortage(Exception):
     """A2/A3：显存不够，如实报错（缺多少说多少）。"""
@@ -30,8 +35,8 @@ class ResidencyPool:
         """复用硬件自检模块实测显存，划定常驻池预算（留 1.5GB 系统余量）。"""
         try:
             import sys
-            if r"H:\HarvenAI\src" not in sys.path:
-                sys.path.insert(0, r"H:\HarvenAI\src")
+            if str(_SRC) not in sys.path:
+                sys.path.insert(0, str(_SRC))
             from core.hardware_detector import detect_hardware
             spec = detect_hardware()
             gpu = getattr(spec, "gpu_vram_gb", None) or getattr(spec, "vram_gb", 0) or 0

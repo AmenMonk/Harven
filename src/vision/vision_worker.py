@@ -25,7 +25,7 @@ import threading
 import time
 from pathlib import Path
 
-# 自举：把 H:\HarvenAI 放进 sys.path（file = src/vision/vision_worker.py → parents[2]）
+# 自举：把哈文根目录放进 sys.path（file = src/vision/vision_worker.py → parents[2]）
 _ROOT = Path(__file__).resolve().parents[2]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))

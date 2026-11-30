@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 
 # ── 路径（哈文代码树内）─────────────────────────────────────────────
-# src/vision/config.py → parents[2] = 哈文根（如 H:\HarvenAI）
+# src/vision/config.py → parents[2] = 哈文根
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 # 模型真家: data/models/vision/（data/models 整体被安装包排除，符合「装包不含模型」铁律）
 # HARVENEYE_MODELS 环境变量可覆盖（多实例/验收测试隔离）
