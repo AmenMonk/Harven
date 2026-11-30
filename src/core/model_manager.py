@@ -250,6 +250,18 @@ class ModelManager:
             raise RuntimeError("本地引擎不可用：既没有 Ollama 也没有 GGUF 模型")
         try:
             logger.debug(f"[ModelManager] 调用模型: {self.model}, 消息数: {len(messages)}, stream={stream}")
+            # ★ #1615（2026-11-30）：优先走 Ollama 原生 /api/chat。
+            # 实锤：OpenAI /v1 兼容层透传不了 keep_alive / num_ctx——
+            #   keep_alive 缺省 5 分钟 → 闲置后每次对话都冷启动 20-40s（本地模型慢的最大隐形杀手）；
+            #   num_ctx 卡死模型默认 → 系统提示词超限直接 400。
+            # 原生失败（旧版 Ollama/连接异常）自动回退 OpenAI 兼容层，行为不变。
+            try:
+                return self._chat_ollama_native(messages, stream, temperature, max_tokens)
+            except (AttributeError, TypeError):
+                raise  # 编码类 bug 不回退，如实暴露
+            except Exception as _native_e:
+                logger.warning(f"[ModelManager] 原生 /api/chat 失败，回退 OpenAI 兼容层: {_native_e}")
+
             response = self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,
@@ -257,15 +269,77 @@ class ModelManager:
                 temperature=temperature,
                 max_tokens=max_tokens,
             )
-            
+
             if stream:
                 return self._stream_response(response)
             else:
                 return response.choices[0].message.content
-        
+
         except Exception as e:
             logger.error(f"[ModelManager] 模型调用失败: {e}")
             raise RuntimeError(f"模型调用失败: {e}") from e
+
+    def _ollama_ctx(self) -> int:
+        """★ #1615：num_ctx 可配（config.yaml → ollama.num_ctx，默认 8192）。
+        6GB 显存别盲调大（KV cache 会触发 CPU offload），12GB 建议 16384。"""
+        try:
+            from src.utils.config import get_config
+            cfg = (get_config() or {}).get('ollama', {}) or {}
+            return int(cfg.get('num_ctx') or 8192)
+        except Exception:
+            return 8192
+
+    def _chat_ollama_native(self, messages, stream, temperature, max_tokens):
+        """★ #1615：Ollama 原生 /api/chat 调用（keep_alive=60m + num_ctx 可配）"""
+        base = (self.base_url or 'http://localhost:11434').rstrip('/')
+        payload = {
+            'model': self.model,
+            'messages': messages,
+            'stream': bool(stream),
+            'keep_alive': '60m',          # 驻留 1 小时：闲聊间隔不再吃 20-40s 冷启动
+            'options': {
+                'num_ctx': self._ollama_ctx(),
+                'temperature': temperature,
+                'num_predict': max_tokens,
+            },
+        }
+        r = requests.post(f'{base}/api/chat', json=payload,
+                          timeout=(5, 600), stream=bool(stream))
+        if r.status_code != 200:
+            raise RuntimeError(f"原生 /api/chat 状态码 {r.status_code}: {r.text[:200]}")
+        if stream:
+            return self._stream_native(r)
+        data = r.json()
+        msg = (data.get('message') or {})
+        content = msg.get('content') or ''
+        if not content and data.get('error'):
+            raise RuntimeError(f"Ollama 返回错误: {data.get('error')}")
+        return content
+
+    def _stream_native(self, response):
+        """★ #1615：Ollama 原生 NDJSON 流解析（与 _stream_response 语义对齐：
+        thinking 内容静默跳过，只出正文）"""
+        total = 0
+        for line in response.iter_lines(decode_unicode=False):
+            if not line:
+                continue
+            try:
+                import json as _json
+                obj = _json.loads(line)
+            except Exception:
+                continue
+            total += 1
+            msg = obj.get('message') or {}
+            # 新版 thinking 字段 / 旧版 reasoning 字段：静默跳过
+            if msg.get('thinking'):
+                continue
+            content = msg.get('content')
+            if content:
+                yield content
+            if obj.get('done'):
+                break
+        if total == 0:
+            raise RuntimeError("Ollama 原生流式返回为空")
     
     def _chain_result_text(self, result) -> str:
         """组合产出 → 回复文本（str 直用；dict 取 step_output/常见文本字段；兜底 JSON）。"""

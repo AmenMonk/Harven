@@ -10,6 +10,18 @@ import platform
 
 _SYSTEM = platform.system().lower()  # windows / linux / darwin
 
+def _decode_out(data) -> str:
+    """★ #1613：中文 Windows 控制台输出 GBK，text=True 按 UTF-8 解码必炸 UnicodeDecodeError。
+    改拿 bytes 后安全解码：先 UTF-8（Linux/macOS/纯英文），再 GBK（中文 Windows），兜底 replace。"""
+    if isinstance(data, str):
+        return data
+    for enc in ('utf-8', 'gbk'):
+        try:
+            return data.decode(enc)
+        except (UnicodeDecodeError, AttributeError):
+            continue
+    return (data or b'').decode('utf-8', 'replace')
+
 def get_os_type() -> str:
     return _SYSTEM
 
@@ -17,7 +29,7 @@ def list_processes() -> str:
     """列出进程（跨平台）"""
     try:
         if _SYSTEM == 'windows':
-            return subprocess.check_output(['tasklist', '/FO', 'CSV'], timeout=10, text=True)
+            return _decode_out(subprocess.check_output(['tasklist', '/FO', 'CSV'], timeout=10))
         else:
             return subprocess.check_output(['ps', 'aux', '--sort=-%mem'], timeout=10, text=True)
     except Exception as e:
@@ -27,7 +39,7 @@ def list_directory(path: str = '.') -> str:
     """列出目录（跨平台）"""
     try:
         if _SYSTEM == 'windows':
-            return subprocess.check_output(['cmd', '/c', 'dir', path], timeout=10, text=True, shell=True)
+            return _decode_out(subprocess.check_output(['cmd', '/c', 'dir', path], timeout=10))
         else:
             return subprocess.check_output(['ls', '-la', path], timeout=10, text=True)
     except Exception as e:
@@ -55,7 +67,7 @@ def get_ollama_path() -> str:
     """获取 Ollama 路径（跨平台）"""
     try:
         if _SYSTEM == 'windows':
-            result = subprocess.check_output(['where', 'ollama'], timeout=5, text=True)
+            return _decode_out(subprocess.check_output(['where', 'ollama'], timeout=5)).strip().split('\n')[0]
         else:
             result = subprocess.check_output(['which', 'ollama'], timeout=5, text=True)
         return result.strip().split('\n')[0]
@@ -65,11 +77,11 @@ def get_ollama_path() -> str:
 def run_command(cmd: list, timeout: int = 30) -> dict:
     """安全执行系统命令（跨平台）"""
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        result = subprocess.run(cmd, capture_output=True, timeout=timeout)
         return {
             'success': result.returncode == 0,
-            'stdout': result.stdout[:5000],
-            'stderr': result.stderr[:1000],
+            'stdout': _decode_out(result.stdout)[:5000],
+            'stderr': _decode_out(result.stderr)[:1000],
             'returncode': result.returncode
         }
     except subprocess.TimeoutExpired:
@@ -81,10 +93,11 @@ def is_port_in_use(port: int) -> bool:
     """检查端口是否被占用（跨平台）"""
     try:
         if _SYSTEM == 'windows':
-            result = subprocess.check_output(f'netstat -ano | findstr :{port} ', timeout=5, text=True, shell=True)
+            return bool(_decode_out(subprocess.check_output(
+                f'netstat -ano | findstr :{port} ', timeout=5, shell=True)).strip())
         else:
-            result = subprocess.check_output(f'lsof -i :{port}', timeout=5, text=True, shell=True)
-        return bool(result.strip())
+            return bool(_decode_out(subprocess.check_output(
+                f'lsof -i :{port}', timeout=5, shell=True)).strip())
     except Exception:
         return False
 

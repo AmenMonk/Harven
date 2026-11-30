@@ -10,7 +10,7 @@ import yaml
 from pathlib import Path
 from datetime import datetime
 from src.core.model_manager import ModelManager
-from src.core.identity import SYSTEM_PROMPT, IDENTITY_PROMPT, VOICE_DISCIPLINE
+from src.core.identity import SYSTEM_PROMPT, SYSTEM_PROMPT_LITE, IDENTITY_PROMPT, VOICE_DISCIPLINE
 from src.models.database import save_message, get_messages, get_preference
 from src.core.event_bus import get_event_bus, Events
 import logging
@@ -1028,10 +1028,15 @@ class ConversationEngine:
                 return help_text
         try:
             import subprocess as _sp
+            # ★ #1613：中文 Windows 下 wevtutil 输出 GBK，text=True 按 UTF-8 解码必炸
+            # UnicodeDecodeError（子线程异常外层 except 抓不到 → 方案 N 静默失效）。
+            # 改拿 bytes + GBK 兜底解码。
             _r = _sp.run(['wevtutil', 'qe', 'System', '/c:5', '/rd:true', '/f:text'],
-                       capture_output=True, text=True, timeout=3)
-            if _r.returncode == 0 and _r.stdout.strip():
-                self._system_status = _r.stdout.strip()[:800]
+                       capture_output=True, timeout=3)
+            if _r.returncode == 0 and _r.stdout:
+                _txt = _r.stdout.decode('gbk', 'replace') if isinstance(_r.stdout, (bytes, bytearray)) else _r.stdout
+                if _txt.strip():
+                    self._system_status = _txt.strip()[:800]
         except Exception:
             pass
 
@@ -1403,6 +1408,12 @@ class ConversationEngine:
         "继续", "接着说", "重新来", "再来一次", "换一个",
         "好的好的", "不错", "厉害", "牛", "棒", "可以可以",
         "差评", "好评", "真棒", "太好了", "太棒了",
+        # ★ #1614（2026-11-30 笔记本实锤扩展）：应答/闲逛类——单字应答与状态问
+        # 曾在笔记本白等 73 秒才回「在」。整句锚定/短集合不会误伤操作类
+        "在", "在呢", "在的", "在呀", "干啥", "干嘛", "干嘛呢", "干啥呢",
+        "在干啥", "在干嘛", "忙啥", "忙呢", "你能干啥", "你能干嘛",
+        "管家能干啥", "管家都能干啥", "管家能做什么", "管家是干嘛的",
+        "有什么功能", "都有什么功能", "都能干啥", "会啥", "有啥用",
     })
 
     def _matches_vertical_keyword(self, msg_lower: str) -> bool:
@@ -1773,8 +1784,10 @@ class ConversationEngine:
         '有什么区别', '有什么用', '你有什么', '你会什么', '你会不会', '你能做什么',
     ]
     _FC_SKIP_GREET = re.compile(
-        r'^(你好|您好|哈喽|hello|hi|嗨|在吗|在么|早安|早上好|中午好|下午好|晚上好|晚安|'
-        r'谢谢|感谢|辛苦了|你好呀|hello+)[!！。~ ～?？\s]*$', re.IGNORECASE)
+        r'^(你好|您好|哈喽|hello|hi|嗨|在吗|在么|在|在呢|在的|在呀|早安|早上好|中午好|下午好|晚上好|晚安|'
+        r'谢谢|感谢|辛苦了|你好呀|hello+|干啥|干嘛|干嘛呢|干啥呢|在干啥|在干嘛|忙啥|忙呢'
+        r'|你能干啥|你能干嘛|管家能干啥|管家都能干啥|管家能做什么|管家是干嘛的'
+        r'|你能做什么|你有什么功能|你都会什么)[!！。~ ～?？\s]*$', re.IGNORECASE)
     _FC_SKIP_BLOCKERS = [
         # 文件/命令/系统操作
         '打开', '删除', '新建', '写入', '读取', '执行', '运行', '安装', '卸载', '清空',
@@ -4717,8 +4730,10 @@ with open(os.path.join('skills', 'my_skill.md'), 'w', encoding='utf-8') as f:
                 logger.debug(f"[Engine] 忽略错误: {_e}")
 
         else:
-            # 完整提示词：诚实原则 + 所有本地上下文（本地通用模型安全）
-            system_prompt = SYSTEM_PROMPT + LOCAL_CAPABILITIES
+            # ★ #1614：本地主链路换用 LITE 精简说明书（6547→2213 token）。
+            # 实锤：完整版+能力块 ≈9200-10500 token 超本地模型 8192 上下文 →
+            # 400 溢出→简化重试，每次对话白烧一轮。27 项能力/诚实原则/语音铁律全保留。
+            system_prompt = SYSTEM_PROMPT_LITE + LOCAL_CAPABILITIES
             # ★ 2026-07-24: 追加安全模式状态
             try:
                 from src.core.security_guard import get_permission_mode as _gpm

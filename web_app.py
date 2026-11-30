@@ -41,11 +41,15 @@ if __name__ == '__main__':
                 _sz = _wt.DWORD(1024)
                 if _k.QueryFullProcessImageNameW(_h, 0, _buf, ctypes.byref(_sz)):
                     return 'python' in (_buf.value or '').lower()
-                return True  # 查不到映像名（权限等）时保守视为存活：宁可少开不多开
+                # ★ #1613（笔记本实锤）：查不到映像名时不能视为存活——PID 可能已被系统
+                # 回收复用给无关进程（OpenProcess 却能拿到句柄），误判存活会让哈文
+                # 永远起不来。改返回 False 交给下方端口探测终裁：真活着端口一定在听，
+                # 不会双开；死了才能放行新启动。
+                return False
             finally:
                 _k.CloseHandle(_h)
         except Exception:
-            return True
+            return False  # 探测失败同样交给端口探测终裁，不阻断启动
 
     _running_port = None
     try:  # ① 锁文件优先：命中存活 python 进程即认定已在运行
