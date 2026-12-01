@@ -31,12 +31,11 @@ BASE_MODELS = [
      "capabilities": ["embed", "tag"], "vram_gb": 0.5, "builtin": True},
     {"id": "harven.base.sface", "label": "SFace 人脸识别+活体", "channel": "internal",
      "capabilities": ["face"], "vram_gb": 0.3, "builtin": True},
-    # 快速分类（2026-11-26）：MobileNetV4 Conv Small，H:\models 本机件，timm 通道
-    {"id": "harven.base.mnv4", "label": "MobileNetV4 快速分类", "channel": "internal",
-     "capabilities": ["classify"], "vram_gb": 0.1, "builtin": True},
-    # 目标定位（2026-11-26 #1555）：LocateAnything-3B 独立服务（H:\venvs\locate，8101 端口）
-    {"id": "harven.base.locate", "label": "LocateAnything 目标定位", "channel": "internal",
-     "capabilities": ["locate"], "vram_gb": 7.8, "builtin": True},
+    # ★ #1617（2026-12-01 老谭拍板「哈文打开尽量干净」）：mnv4/locate 移出内置硬编码——
+    #   两件是 #1554/#1555 本机试验接入（权重在 H:/models、服务在 H:/venvs/locate，
+    #   locate 还是 NVIDIA 非商用研究许可），不随包不分发。
+    #   登记改由 data/model_packages/*.json 接入包承载（_model_packages 装载，
+    #   本机有 manifest 照常显示可用，新装机无 manifest 不显示废卡）。
 ]
 
 # 外脑视觉能力名单（跟阵营走的事实：_camp_vision 现用 glm-4v-flash 起步）

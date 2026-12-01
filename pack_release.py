@@ -31,6 +31,7 @@
   5. 可选参数「上架」= 顺带上传 Hub（不做删除旧版，删除仍走后台）
 """
 import os, sys, zipfile, hashlib, json, datetime, fnmatch
+from pathlib import Path
 
 STAGING = 'H:/HarvenAI/_package_staging'
 DESKTOP = os.path.join(os.environ.get('USERPROFILE', r'C:\Users\usera'), 'Desktop')
@@ -127,6 +128,16 @@ EXCLUDE_FILES_CROSS = {'安装哈文.bat', '启动HarvenAI.bat', '重启HarvenAI
                        'python/python.exe', 'python/python313.dll', 'python/pythonw.exe'}
 #   ★ mac/linux 包必带件（Windows 包按 EXCLUDE_FILES 排除的同名文件，反向放行）
 INCLUDE_FILES_CROSS = {'install.sh', 'start.sh', 'HarvenAI.command', 'HarvenAI.desktop'}
+#   ★ #1617（2026-12-01 老谭拍板「哈文打开尽量干净」）：本机试验件按【包内相对路径】排除
+#   （文件名级 EXCLUDE_FILES 不够精确；mnv4/locate 是 #1554/#1555 桌面机试验接入，
+#    权重/服务都不随包，定义与 UI 布局私件也一律不带 → 新装机不显示废卡。
+#    路径级排除对 windows/mac/linux 三种包统一生效。）
+EXCLUDE_PATHS = {
+    'data/model_packages/locate.json',            # LocateAnything（NVIDIA 非商用研究许可）
+    'data/model_packages/mnv4.json',              # MobileNetV4（权重在 H:/models 本机件）
+    'data/ui_layouts/harven.base.locate.json',    # locate 直答页布局私件（含 H:\venvs 路径）
+    'data/ui_layouts/harven.base.mnv4.json',      # mnv4 直答页布局私件
+}
 #   python-build-standalone 独立 Python 源目录（packer_assets，pack 时注入；
 #   install_only 解包后为 <dir>/python/ 结构，注入后包内路径：linux→python/、mac→python_{arch}/）
 PYBSD_BASE = 'H:/HarvenAI/packer_assets/pythonbsd'
@@ -188,6 +199,40 @@ def md5_of(path):
     return h.hexdigest()
 
 
+# ══ ★ #1617 协议红线（2026-12-01 老谭拍板）══════════════════════════
+# 只拦「打包分发」，不拦用户使用：扫描【要进包的文件】里自带的 license 声明，
+# 命中非商用/研究类字样 → 拒绝出包（--allow-license-risk 逃生门给确有授权的场景）。
+# 红线词表宁可误报不可漏报（误报人工确认即可，漏报是法律隐患）。
+_LICENSE_REDLINE_KW = ('非商用', '禁止商用', '不得商用', '研究用途', '研究许可', '仅研究',
+                       'noncommercial', 'non-commercial', 'research only', 'research-only',
+                       'research use', 'research license', 'cc-by-nc')
+# 扫描范围：随包自带 license 声明的两类文件（接入包 manifest + 组合配方单）
+_REDLINE_GLOBS = ('data/model_packages/*.json', 'data/chains/*.yaml')
+
+
+def license_redline_check() -> list:
+    """出包前协议红线预扫：返回命中文件列表（rel, license）。空列表=干净。"""
+    import re as _re
+    hits = []
+    for pat in _REDLINE_GLOBS:
+        for p in sorted(Path(STAGING).glob(pat)):
+            rel = p.relative_to(STAGING).as_posix()
+            if rel in EXCLUDE_PATHS:
+                continue          # 已排除的私件不扫（不进包就无分发）
+            try:
+                text = p.read_text(encoding='utf-8')
+            except Exception:
+                continue
+            m = _re.search(r'["\']?license["\']?\s*[:：]\s*["\']?([^\n"\']+)', text, _re.I)
+            if not m:
+                continue
+            lic = m.group(1).strip().rstrip(',}')
+            low = lic.lower()
+            if any(k in low for k in _LICENSE_REDLINE_KW):
+                hits.append((rel, lic))
+    return hits
+
+
 def main():
     if len(sys.argv) < 3:
         print(__doc__); sys.exit(1)
@@ -218,6 +263,8 @@ def main():
         print(f'❌ os 必须是 {OS_TARGETS} 之一，收到：{os_target}'); sys.exit(1)
     is_cross = os_target in ('macos', 'linux')
     _os_tag = {'windows': 'Windows', 'macos': 'macOS', 'linux': 'Linux'}[os_target]
+    # ★ #1617 协议红线逃生门（默认拦截）
+    allow_license_risk = '--allow-license-risk' in sys.argv
 
     # 1. 版本户口校验
     sys.path.insert(0, 'H:/HarvenAI')
@@ -227,6 +274,21 @@ def main():
               f'   发新版请先改 src/version.py，再跑打包器。')
         sys.exit(1)
     print(f'✅ 版本户口一致：{APP_VERSION}（{rtag}）')
+
+    # ★ #1617 协议红线预扫（只拦打包分发，不拦用户使用）
+    _hits = license_redline_check()
+    if _hits:
+        print('⛔ 协议红线拦截——以下随包文件自带非商用/研究类许可声明：')
+        for _rel, _lic in _hits:
+            print(f'   ❌ {_rel} → {_lic}')
+        print('   非商用/研究许可的模型件不得随官方包分发（Apache 2.0 产品红线）。')
+        print('   处置：把它加进 EXCLUDE_PATHS（本机私件），或确认拿到商用授权后')
+        print('         用 --allow-license-risk 硬闯（需在发版记录里写明依据）。')
+        if not allow_license_risk:
+            sys.exit(1)
+        print('⚠️ --allow-license-risk 已指定，带风险继续出包（责任自负）')
+    else:
+        print('✅ 协议红线预扫干净（model_packages + chains 无非商用许可随包）')
 
     # 2. 打包（★ 三档：包名带 tier 段；跨平台：包名带 OS 段）
     zip_path = os.path.join(DESKTOP, f'HarvenAI_v{ver}_{tier}_{_os_tag}_{today}_{rtag}.zip')
@@ -261,7 +323,10 @@ def main():
                 if in_data and rel_root == 'data/panels' and f in EXCLUDE_FILES_PANEDATA:
                     continue
                 full = os.path.join(root, f)
-                rel = os.path.relpath(full, STAGING)
+                rel = os.path.relpath(full, STAGING).replace('\\', '/')
+                # ★ #1617：本机试验件按路径排除（三种 OS 包统一生效，见 EXCLUDE_PATHS 注释）
+                if rel in EXCLUDE_PATHS:
+                    continue
                 if is_cross and f in INCLUDE_FILES_CROSS:
                     # ★ 跨平台：安装器/启动器带 755 执行位（双击与 bash 直跑都可用）
                     _zi = zipfile.ZipInfo(rel.replace('\\', '/'))

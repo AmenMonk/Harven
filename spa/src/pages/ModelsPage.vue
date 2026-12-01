@@ -172,6 +172,9 @@
         <b class="v-name">{{ b.label || b.id }}</b>
         <span class="v-type">{{ (b.capabilities || []).join('/') }} · {{ b.vram_gb }}GB</span>
         <span class="v-desc">{{ b.package ? '📦 接入包导入的模型' : b.builtin ? '✅ 哈文预置部件' : '🔌 已登记部件' }}</span>
+        <!-- ★ C #1628：底座部件协议徽标——带 license 的亮牌，非商用/研究类亮红牌；只提示不拦截，用户自己装的模型不受影响 -->
+        <span v-if="b.license" class="lic-badge" :class="{ bad: licBad(b.license) }">📜 {{ b.license }}</span>
+        <span v-if="licBad(b.license)" class="lic-warn">⚠️ 该部件许可限「非商用/研究」：个人研究可用，不能直接放进商业产品卖</span>
         <!-- ★ A #1567：底座部件说清「在哪服役、怎么触发」——不再只给看不给用 -->
         <span class="v-where">💡 拍照记账、照片自动归位、查重时<b>毫秒级自动服役</b>，不用手动选；在「工坊」建流水线时也可从环节下拉里选它</span>
         <div class="voice-btns">
@@ -236,7 +239,8 @@ const FOREIGN_NAME = {
   spark: '讯飞星火', huggingface: 'HuggingFace', xai: 'xAI（Grok）', perplexity: 'Perplexity',
   together: 'Together AI',
 }
-const VTYPE_TEXT = { image_generation: '🎨 图片', music_generation: '🎵 音乐', speech: '🗣 语音', code: '💻 代码', translation: '🌐 翻译', medical: '🏥 医疗', data_analysis: '📊 数据' }
+const VTYPE_TEXT = { generic: '🧩 通用', chain_pipeline: '🔗 组合流水线', image_generation: '🎨 图片', music_generation: '🎵 音乐', speech: '🗣 语音', code: '💻 代码', translation: '🌐 翻译', medical: '🏥 医疗', data_analysis: '📊 数据' }
+// ★ E #1630：generic/chain_pipeline 补中文映射——组合卡不再露英文裸标签
 // ★ 2026-09-13 用户反馈#10：垂直模型"去哪儿用"指引
 const VTYPE_PANEL = { medical: '华佗医疗面板', music_generation: '音乐工坊面板', image_generation: '图片生成面板', speech: '语音面板', code: '代码面板', translation: '翻译面板', data_analysis: '数据分析面板' }
 // ★ 2026-09-13 用户反馈#9：外脑型号提示（各家常型号示例）
@@ -444,6 +448,12 @@ function toggleOpen(id) {
     const p = foreignList.value.find(x => x.id === id)
     modelInputs.value[id] = p?.model_name || ''
   }
+}
+
+// ★ C #1628：license 红线词命中检测——含「非商用/研究/学术」类字样即亮红牌
+function licBad(lic) {
+  const s = String(lic || '').toLowerCase()
+  return /non.?commercial|非商用|商用受限|仅.?限(于)?(研究|学术)|research|academic|学术/.test(s)
 }
 
 async function loadAll(showErr = false) {
@@ -686,11 +696,16 @@ loadAll(true)
 .mini.cur, .mini:disabled { border-color: var(--green); color: var(--green); cursor: default; font-weight: 700; }
 
 .v-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; }
-.vcard { border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.vcard { border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }   /* ★ D #1629：min-width:0 治横拉——网格子项默认不许缩小于内容，超长单行描述会把卡片撑出屏幕 */
 .v-where { font-size: 11.5px; color: var(--sub); background: var(--c-bg-soft); border-radius: 8px; padding: 5px 8px; margin-top: 3px; line-height: 1.5; }
 .v-name { font-size: 13.5px; }
 .v-type { font-size: 11.5px; color: var(--mode-vertical); font-weight: 700; }
 .v-desc { font-size: 11.5px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ★ C #1628 底座部件协议徽标（紫=正常标注，红=非商用/研究警示） */
+.lic-badge { font-size: 10.5px; font-weight: 700; color: #6A4FB6; background: #EDE7F6; border-radius: 6px; padding: 2px 8px; width: fit-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lic-badge.bad { color: #B3261E; background: #FCE8E6; }
+.lic-warn { font-size: 11px; color: #B3261E; background: #FCE8E6; border-radius: 8px; padding: 5px 8px; line-height: 1.5; }
 
 .empty { padding: 24px; text-align: center; color: var(--sub); background: var(--c-bg-soft); border-radius: 12px; font-size: 13px; margin-bottom: 10px; }
 
