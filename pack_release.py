@@ -661,7 +661,7 @@ def main():
                         json.dump(frag, f, ensure_ascii=False, indent=2)
                     print(f'✅ 增量包：{os.path.basename(delta_path)}  {d_size:,}B  MD5 {d_md5}')
                     print(f'✅ 增量通道片段：{frag_path}')
-                    print('   下一步：① 完整包+增量包都传 Hub 拿 item_id → ② python _finalize_manifest.py <完整id> <增量id> → ③ 清单同步包转龙虾')
+                    print('   下一步：① 完整包+增量包都传 Hub 拿 item_id → ② python _finalize_manifest.py <完整id> <增量id> --push（★#1616 直连服务器一步收官+终验；不加 --push 则转龙虾）')
 
 
 if __name__ == '__main__':
