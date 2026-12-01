@@ -157,6 +157,7 @@ EXCLUDE_PATHS = {
     'data/model_packages/mnv4.json',              # MobileNetV4（权重在 H:/models 本机件）
     'data/ui_layouts/harven.base.locate.json',    # locate 直答页布局私件（含 H:\venvs 路径）
     'data/ui_layouts/harven.base.mnv4.json',      # mnv4 直答页布局私件
+    '_finalize_manifest.py',                      # ★ 内部运维工具不随包（内嵌服务器 IP/root/清单路径，仅打包机用；r54 检测实锤混入）
 }
 #   python-build-standalone 独立 Python 源目录（packer_assets，pack 时注入；
 #   install_only 解包后为 <dir>/python/ 结构，注入后包内路径：linux→python/、mac→python_{arch}/）
