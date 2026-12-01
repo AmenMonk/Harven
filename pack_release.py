@@ -101,6 +101,26 @@ QWEN_FILES = {
     'Qwen3VL-4B-Instruct-Q4_K_M.gguf': 2_497_281_664,
     'mmproj-Qwen3VL-4B-Instruct-F16.gguf': 836_180_256,
 }
+#   ★ #1617（2026-12-01）：bge-small-zh-v1.5 嵌入模型三档全随包（safetensors 单份 92MB）——
+#     笔记本实锤：包不带它 + hf-mirror 下载失败 → 新装机检索降级关键词兑底（knowledge_base
+#     三层兑底全空）；r44 修宪「轻量底座 <1GB 进包」的漏网件。只带 safetensors
+#     （sentence_transformers 优先读它），pytorch_model.bin 是同权重重复格式不进包（省 91MB）。
+#     许可：BGE MIT（BAAI/bge-small-zh-v1.5），不触 #1617 协议红线。
+BGE_DIR_SRC = 'H:/HarvenAI/data/models/embedding/bge-small-zh-v1.5'
+BGE_IN_ZIP_DIR = 'data/models/embedding/bge-small-zh-v1.5'
+BGE_FILES = {   # 相对 BGE_DIR_SRC（含子目录 1_Pooling）→ 字节数门（本地实测一字不差）
+    'model.safetensors': 95_827_648,
+    'config.json': 776,
+    'config_sentence_transformers.json': 124,
+    'configuration.json': 76,
+    'modules.json': 349,
+    'sentence_bert_config.json': 52,
+    'special_tokens_map.json': 125,
+    'tokenizer.json': 439_125,
+    'tokenizer_config.json': 367,
+    'vocab.txt': 109_540,
+    '1_Pooling/config.json': 190,
+}
 #   ★ #1425（2026-11-04）full 档捆绑 llama-cpp-python 运行组件（离线 wheel）：
 #     实锤——完全体捆了 Qwen3-VL 权重但 venv 没装 llama-cpp-python，understand 槽报「缺组件」；
 #     PyPI 官方无 cp313 win 预编译（只有 sdist），此 cu124 wheel 与 live venv 一字不差
@@ -462,6 +482,25 @@ def main():
             print(f'✅ 人脸底座注入：YuNet+SFace {len(FACE_FILES)} 文件（37MB，人脸功能开箱即用）')
         else:
             sys.exit(1)
+        # ★ #1617：bge-small-zh-v1.5 嵌入模型三档全随包（safetensors 单份 92MB）——
+        #   新装机知识库检索/语义路由开箱即满血，不再赌 hf-mirror 的可用性
+        _bge_ok = True
+        for _bf, _bsize in BGE_FILES.items():
+            _bsrc = os.path.join(BGE_DIR_SRC, _bf.replace('/', os.sep))
+            if not os.path.exists(_bsrc):
+                print(f'⛔ 嵌入模型文件缺失：{_bsrc}，拒绝出包！'); _bge_ok = False; break
+            if os.path.getsize(_bsrc) != _bsize:
+                print(f'⛔ 嵌入模型 size 不符：{_bf} 本地 {os.path.getsize(_bsrc)} ≠ 清单 {_bsize}，拒绝出包！')
+                _bge_ok = False; break
+            zf.write(_bsrc, f'{BGE_IN_ZIP_DIR}/{_bf}')
+        if _bge_ok:
+            zf.writestr('data/models/embedding/bge-small-zh-v1.5/WEIGHTS-NOTE.txt',
+                        'bge-small-zh-v1.5 来源：BAAI 官方（BAAI/bge-small-zh-v1.5）\n'
+                        '许可：MIT（https://huggingface.co/BAAI/bge-small-zh-v1.5）\n'
+                        '说明：哈文知识库嵌入底座（safetensors 单份 92MB），已随安装包内置，无需联网下载。\n')
+            print(f'✅ 嵌入模型注入：bge-small-zh {len(BGE_FILES)} 文件（92MB，知识库检索开箱即满血）')
+        else:
+            sys.exit(1)
         # ★ 三档 full：Qwen3-VL-4B 视觉大脑随包（主模型 + 视觉层，装完即满血）
         if tier == 'full':
             _qwen_ok = True
@@ -484,9 +523,9 @@ def main():
         # ★ 档位说明文件进包（防呆：拿到包的人一眼知道这是哪档）
         zf.writestr('TIER-NOTE.txt',
                     f'档位：{tier}\n'
-                    + ('完全体：yolox + Chinese-CLIP + Qwen3-VL-4B 视觉大脑 + 人脸底座全内置，开箱即满血（需 8GB+ 显存）\n' if tier == 'full' else
-                       '标准版：yolox + Chinese-CLIP + 人脸底座内置（相册自动分类/人脸识别开箱即用）；视觉大脑按需一键装/导入\n' if tier == 'standard' else
-                       '轻装版：yolox + 人脸底座内置（识图理解走外脑，人脸识别可用）；换高配机可原地升级满血，无需重装\n'))
+                    + ('完全体：yolox + Chinese-CLIP + Qwen3-VL-4B 视觉大脑 + 人脸底座 + 嵌入模型全内置，开箱即满血（需 8GB+ 显存）\n' if tier == 'full' else
+                       '标准版：yolox + Chinese-CLIP + 人脸底座 + 嵌入模型内置（相册自动分类/人脸识别/知识库检索开箱即用）；视觉大脑按需一键装/导入\n' if tier == 'standard' else
+                       '轻装版：yolox + 人脸底座 + 嵌入模型内置（识图理解走外脑，人脸识别/知识库检索可用）；换高配机可原地升级满血，无需重装\n'))
         print(f'✅ 档位说明注入：TIER-NOTE.txt（{tier}）')
         # ★ #1425：机器可读档位标记（silent_install.bat 用它决定要不要离线装 llama-cpp wheel）
         zf.writestr('TIER', tier)
@@ -582,8 +621,10 @@ def main():
         sys.exit(1)
     # 反向抽查：data/models（模型库）绝不该进包——修宪豁免按档：
     #   standard/full：yolox + chinese-clip + face（2026-11-27 拍板三档全随包）；
-    #   full 另豁免 qwen3-vl-4b（均带 WEIGHTS-NOTE.txt）
-    _allow_models = ['data/models/vision/yolox/', 'data/models/vision/face/']
+    #   full 另豁免 qwen3-vl-4b（均带 WEIGHTS-NOTE.txt）；
+    #   ★ #1617：bge-small-zh 嵌入模型三档全随包（safetensors 单份 92MB）
+    _allow_models = ['data/models/vision/yolox/', 'data/models/vision/face/',
+                     'data/models/embedding/bge-small-zh-v1.5/']
     if tier != 'lite':
         _allow_models.append('data/models/vision/chinese-clip/')
     if tier == 'full':
