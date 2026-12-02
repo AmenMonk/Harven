@@ -130,7 +130,11 @@ def _current_vision_provider():
         raise RuntimeError(f'当前外脑「{label}」不支持看图，批改功能无法使用。请在设置→模型中心切换到支持看图的外脑（如智谱 GLM / 豆包 / 通义）')
     cfg = mm.config.get('models', {}).get(provider_id, {})
     model_name = cfg.get('model_name') or (prov.get('models') or [''])[0]
-    key = mm.config.get('model_keys', {}).get(provider_id, '')
+    # ★ #1638 Key 三层回退与对话链对齐：models 区（multi_models.json，用户Key实际存放处）→ model_keys → config.yaml
+    #   旧版漏第一层 → 用户Key只在models区时批改链拿空Key发出 → 智谱401误报「令牌过期」（对话链同分钟正常）
+    key = (cfg.get('api_key') or '')
+    if not key:
+        key = mm.config.get('model_keys', {}).get(provider_id, '')
     if not key:
         import yaml
         cfgp = Path(__file__).resolve().parent.parent.parent / 'config.yaml'
@@ -157,7 +161,10 @@ def _cloud_slot_vision_provider():
         raise RuntimeError(f'外脑槽「{pid}」不支持看图')
     cfg = mm.config.get('models', {}).get(pid, {})
     model_name = cfg.get('model_name') or (prov.get('models') or [''])[0]
-    key = mm.config.get('model_keys', {}).get(pid, '')
+    # ★ #1638 Key 三层回退与对话链对齐（同 _current_vision_provider）
+    key = (cfg.get('api_key') or '')
+    if not key:
+        key = mm.config.get('model_keys', {}).get(pid, '')
     if not key:
         import yaml as _yaml
         cfgp = Path(__file__).resolve().parent.parent.parent / 'config.yaml'

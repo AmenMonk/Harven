@@ -692,7 +692,9 @@ def _relink_panel_record(img_id, tags, pid=None):
             panel = str(p_row['panel_id'] or '') or panel
             rid = int(p_row['record_id'] or 0) or rid
         # fridge/account 有专属链路（冰箱入库/账单分析），重复建台账会双份——沿用旧守卫
-        if not panel or panel in ('mobile', 'fridge', 'account'):
+        # ★ #1639 守卫改 fridge 前缀匹配：实际面板 id 是 fridge_stock_1（全系统统一真名），
+        #   旧版精确匹配 'fridge' 拦不住 → 照片自动补建出占位记录，与外脑 FC 入库双份
+        if not panel or panel in ('mobile', 'account') or panel.startswith('fridge'):
             return
         # ★ 定位到面板+记录就先把图库行户口补齐（幂等；实锤 T4d：238 的 record_id 一直 NULL）
         if img_id and int(img_id) > 0 and rid \
