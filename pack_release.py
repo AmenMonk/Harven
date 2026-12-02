@@ -34,7 +34,9 @@ import os, sys, zipfile, hashlib, json, datetime, fnmatch
 from pathlib import Path
 
 STAGING = 'H:/HarvenAI/_package_staging'
-DESKTOP = os.path.join(os.environ.get('USERPROFILE', r'C:\Users\usera'), 'Desktop')
+# ★ #1640 C盘爆盘根治（2026-12-02 实锤 C 盘 0GB 剩余，standard 三包 ENOSPC 炸）：出包目录迁 H 盘
+DESKTOP = 'H:/HarvenAI/_release_out'
+os.makedirs(DESKTOP, exist_ok=True)
 # ★ 2026-10-07 r25 事故修复：排除规则拆两组（旧写法全层级匹配 'models' 误杀了 src/models 程序代码）
 #   组1 全层级排除：构建产物/运行时，任何位置都不该进包
 EXCLUDE_DIRS_ANY = {'__pycache__', '.git', 'python', 'node_modules'}
