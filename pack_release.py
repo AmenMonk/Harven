@@ -121,6 +121,16 @@ BGE_FILES = {   # 相对 BGE_DIR_SRC（含子目录 1_Pooling）→ 字节数门
     'vocab.txt': 109_540,
     '1_Pooling/config.json': 190,
 }
+#   ★ #1598（2026-12-02）：alive 活体检测模型三档全随包（两个 MiniFASNet 共 3.4MB）——
+#     又一个漏网件：installer 定位「可选能力」没写注入块 → 新装机视觉页永远显示
+#     「MiniFASNet 缺文件」误导用户以为装坏（笔记本/台式机 r54 双实锤）。
+#     许可：yakhyo/face-anti-spoofing MIT（上游 minivision Silent-Face-Anti-Spoofing Apache-2.0）
+ALIVE_DIR_SRC = 'H:/HarvenAI/data/models/vision/alive'
+ALIVE_IN_ZIP_DIR = 'data/models/vision/alive'
+ALIVE_FILES = {   # 与 src/vision/installer.py alive 清单一字不差
+    'MiniFASNetV2.onnx': 1_743_581,
+    'MiniFASNetV1SE.onnx': 1_742_335,
+}
 #   ★ #1425（2026-11-04）full 档捆绑 llama-cpp-python 运行组件（离线 wheel）：
 #     实锤——完全体捆了 Qwen3-VL 权重但 venv 没装 llama-cpp-python，understand 槽报「缺组件」；
 #     PyPI 官方无 cp313 win 预编译（只有 sdist），此 cu124 wheel 与 live venv 一字不差
@@ -502,6 +512,25 @@ def main():
             print(f'✅ 嵌入模型注入：bge-small-zh {len(BGE_FILES)} 文件（92MB，知识库检索开箱即满血）')
         else:
             sys.exit(1)
+        # ★ #1598：alive 活体检测模型三档全随包（3.4MB）——视觉页不再出假「缺文件」
+        _alive_ok = True
+        for _af, _asize in ALIVE_FILES.items():
+            _asrc = os.path.join(ALIVE_DIR_SRC, _af)
+            if not os.path.exists(_asrc):
+                print(f'⛔ 活体模型文件缺失：{_asrc}，拒绝出包！'); _alive_ok = False; break
+            if os.path.getsize(_asrc) != _asize:
+                print(f'⛔ 活体模型 size 不符：{_af} 本地 {os.path.getsize(_asrc)} ≠ installer 清单 {_asize}，拒绝出包！')
+                _alive_ok = False; break
+            zf.write(_asrc, f'{ALIVE_IN_ZIP_DIR}/{_af}')
+        if _alive_ok:
+            zf.writestr('data/models/vision/alive/WEIGHTS-NOTE.txt',
+                        'MiniFASNetV2 / MiniFASNetV1SE 活体检测模型\n'
+                        '来源：yakhyo/face-anti-spoofing 官方 releases（ONNX 导出）\n'
+                        '许可：MIT（https://github.com/yakhyo/face-anti-spoofing）；上游基线 minivision-ai/Silent-Face-Anti-Spoofing（Apache-2.0）\n'
+                        '说明：哈文活体检测底座（防照片假脸，共 3.4MB），已随安装包内置，无需联网下载。\n')
+            print(f'✅ 活体检测注入：MiniFASNet {len(ALIVE_FILES)} 文件（3.4MB，视觉页不再假报缺文件）')
+        else:
+            sys.exit(1)
         # ★ 三档 full：Qwen3-VL-4B 视觉大脑随包（主模型 + 视觉层，装完即满血）
         if tier == 'full':
             _qwen_ok = True
@@ -625,7 +654,7 @@ def main():
     #   full 另豁免 qwen3-vl-4b（均带 WEIGHTS-NOTE.txt）；
     #   ★ #1617：bge-small-zh 嵌入模型三档全随包（safetensors 单份 92MB）
     _allow_models = ['data/models/vision/yolox/', 'data/models/vision/face/',
-                     'data/models/embedding/bge-small-zh-v1.5/']
+                     'data/models/embedding/bge-small-zh-v1.5/', 'data/models/vision/alive/']
     if tier != 'lite':
         _allow_models.append('data/models/vision/chinese-clip/')
     if tier == 'full':

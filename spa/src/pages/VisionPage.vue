@@ -15,8 +15,8 @@
       <p class="vdesc">检测物体（YOLOX）+ 图文检索（Chinese-CLIP），约 757MB，装一次永久用。拍照片秒归类全靠它。</p>
       <div class="filegrid">
         <div v-for="g in engine?.groups || []" :key="g.name" class="fgroup">
-          <div class="fg-head">{{ g.name === 'yolox' ? 'YOLOX 检测' : 'Chinese-CLIP 检索' }}
-            <span class="mini" :class="g.ready ? 'ok' : 'warn'">{{ g.ready ? '✓' : '缺文件' }}</span>
+          <div class="fg-head">{{ GROUP_NAMES[g.name] || g.name }}
+            <span class="mini" :class="g.ready ? 'ok' : 'warn'">{{ g.ready ? '✓' : (g.name === 'alive' ? '未下载·可选' : '缺文件') }}</span>
           </div>
           <div v-for="f in g.files" :key="f.rel" class="frow">
             <span class="fname">{{ f.rel.split('/').pop() }}</span>
@@ -105,6 +105,12 @@
         </template>
       </div>
 
+      <!-- ★ #1598：人脸模型文件明细（SFace/YuNet 就位状态一眼可见，不再「文件在但看不见以为没装」） -->
+      <div v-for="f in face?.models?.files || []" :key="f.rel" class="frow">
+        <span class="fname">{{ f.rel.split('/').pop() }} <span class="mini">{{ (f.size / 1048576).toFixed(1) }}MB</span></span>
+        <span class="mini" :class="f.present ? 'ok' : 'warn'">{{ f.present ? '就位' : '缺失' }}</span>
+      </div>
+
       <template v-if="face?.enabled">
         <div class="face-row">
           <span class="mini">判定阈值 {{ face.threshold }}（越高越严格，宁可标访客不标错人）</span>
@@ -185,6 +191,10 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { getJSON, postJSON, delJSON } from '../api.js'
 
 const engine = ref(null)
+// ★ #1598 缺陷二：底座分组标题映射——后端给三组（yolox/chinese-clip/alive），
+//   原三元只写两分支，alive 被默认套上 Chinese-CLIP 标题（实锤「第二个 Chinese-CLIP 缺文件」）；
+//   未知名直接显示原名，以后加新组不会再串行
+const GROUP_NAMES = { yolox: 'YOLOX 检测', 'chinese-clip': 'Chinese-CLIP 检索', alive: '🛡 活体检测（可选）' }
 const status = ref(null)
 const inst = ref(null)
 const msg = ref('')

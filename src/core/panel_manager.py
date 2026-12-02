@@ -2663,6 +2663,15 @@ sLoadTree();
     </div>
 '''
         else:
+            # ★ #1636 方案A：字段名含「成员」的 text 字段 → 全局成员名单点选（datalist）+ 手输兜底
+            #   名单由前端 loadMembers() 统一填充（/api/panels/members），存量手填老值兼容不动
+            if '成员' in fname and '记录人' not in fname and '录入人' not in fname:
+                return f'''<div class="panel-field">
+      <label>{flabel}</label>
+      <input type="text" id="field_{fname}" {required} list="dl__{fname}" placeholder="点选家庭成员，也可手动输入">
+      <datalist id="dl__{fname}"></datalist>
+    </div>
+'''
             return f'''<div class="panel-field">
       <label>{flabel}</label>
       <input type="text" id="field_{fname}" {required}>
@@ -2794,6 +2803,10 @@ const PanelApp = {{
       if (sel) sel.innerHTML = '<option value="">不标注</option>' + this.members.map(m => '<option value="' + m.name + '">' + m.name + '</option>').join('');
       const mf = document.getElementById('memberFilter');
       if (mf) mf.innerHTML = '<option value="">全部成员</option>' + this.members.map(m => '<option value="' + m.name + '">' + m.name + '</option>').join('');
+      // ★ #1636 方案A：填充所有成员类业务字段的 datalist（点选名单 + 手输兜底）
+      document.querySelectorAll('datalist[id^="dl__"]').forEach(dl => {{
+        dl.innerHTML = this.members.map(m => '<option value="' + m.name + '">').join('');
+      }});
       if (this.members.length) {{
         const ths = document.querySelectorAll('#dataTable thead th');
         if (ths.length === this.fields.length + 1 && !document.getElementById('thMember')) {{

@@ -711,29 +711,36 @@ def _relink_panel_record(img_id, tags, pid=None):
                 row = rows[0] if rows else None
             except Exception:
                 row = None
+            # ★ #1598 修1（笔记本交接缺陷一）：记录行已丢（手删/清理）不再直接 return——
+            #   rid 有值但记录不存在时落到补建分支，原「if not row: return」让照片1永远建不回台账
             if not row:
+                rid = 0
+            else:
+                pd = pm.get_panel(panel)
+                pd = pd if isinstance(pd, dict) else (pd.__dict__ if hasattr(pd, '__dict__') else {})
+                fnames = [f.get('name', '') for f in (pd.get('fields') or [])]
+                tf = (pd.get('title_field') or '')
+                name_field = tf if tf in fnames else next(
+                    (x for x in ('名称', '物品名称', '物品', '内容', '事项', '项目', '标题', '药名', '菜名') if x in fnames), '')
+                if not name_field:
+                    name_field = next((x for x in fnames if x and ('名称' in x or '名字' in x)), '')
+                cur_name = str(row.get(name_field, '') or '').strip()
+                # ★ #1598 修2 note 比对版：名称 == 图库原始说明整句（旧链抄写员抄的）
+                #   或在泛词表或空 → 可修正；其余一律视为用户手改数据绝不动。
+                #   比交接版「名称在 tags 里才算用户确认」更保守：手改名不可能与说明整句撞车
+                _src_note = str(cur.get('note') or '').strip()
+                if cur_name and cur_name not in _GENERIC_TAG_WORDS and cur_name != _src_note:
+                    return
+                data = {name_field: m['__name__']}
+                loc_f = next((x for x in fnames if x and '位置' in x and x != name_field), '')
+                if m.get('__loc__') and loc_f and not str(row.get(loc_f, '') or '').strip():
+                    data[loc_f] = m['__loc__']
+                bf = next((x for x in fnames if x and '备注' in x and x != name_field), '')
+                if m.get('__note__') and bf and not str(row.get(bf, '') or '').strip():
+                    data[bf] = m['__note__']
+                pm.update_panel_data(panel, int(rid), data)
+                logger.info(f'[ImgStore] #1544 补标修正台账 {panel}#{rid}: {data}')
                 return
-            pd = pm.get_panel(panel)
-            pd = pd if isinstance(pd, dict) else (pd.__dict__ if hasattr(pd, '__dict__') else {})
-            fnames = [f.get('name', '') for f in (pd.get('fields') or [])]
-            tf = (pd.get('title_field') or '')
-            name_field = tf if tf in fnames else next(
-                (x for x in ('名称', '物品名称', '物品', '内容', '事项', '项目', '标题', '药名', '菜名') if x in fnames), '')
-            if not name_field:
-                name_field = next((x for x in fnames if x and ('名称' in x or '名字' in x)), '')
-            cur_name = str(row.get(name_field, '') or '').strip()
-            if cur_name and cur_name not in _GENERIC_TAG_WORDS:
-                return
-            data = {name_field: m['__name__']}
-            loc_f = next((x for x in fnames if x and '位置' in x and x != name_field), '')
-            if m.get('__loc__') and loc_f and not str(row.get(loc_f, '') or '').strip():
-                data[loc_f] = m['__loc__']
-            bf = next((x for x in fnames if x and '备注' in x and x != name_field), '')
-            if m.get('__note__') and bf and not str(row.get(bf, '') or '').strip():
-                data[bf] = m['__note__']
-            pm.update_panel_data(panel, int(rid), data)
-            logger.info(f'[ImgStore] #1544 补标修正台账 {panel}#{rid}: {data}')
-            return
         # 无记录 → 补建 + 双向挂链
         note = str(cur.get('note') or '')
         new_rid = _photo_panel_record(panel, note, tags=list(tags))

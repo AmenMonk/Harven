@@ -1250,7 +1250,14 @@ def _dispatch(action: str, params: dict) -> dict:
             if _saved and _tag.startswith('panel:') and not _graded:
                 # ★ #1544 B2：秒回已同步拿到的标签直供台账链（不再重复识别）；
                 #   返回 -1 = 标签无可用名称（等补标成功后 img_store 侧补建）
-                _rid = _photo_panel_record(_tag[6:], _note, tags=_fast_tags or None)
+                #   ★ #1598 修3（笔记本交接缺陷一）：有识别环节的存图链——快速档没认出
+                #   （_fast_tags 空）就不建残记录，说明只是指令不是名字（实锤「识别后 存放书房里」
+                #   被抄成物品名称），等补标 B3 回写建对的；组合存 L753 无识别环节，保留旧链
+                if _fast_tags:
+                    _rid = _photo_panel_record(_tag[6:], _note, tags=_fast_tags)
+                else:
+                    _rid = 0
+                    logger.info(f'[CloudLink] #1598 快速档无标签，不建残记录等补标 panel={_tag[6:]}')
                 if _rid and _rid > 0:
                     _link_photo_record(_saved.get('id'), _rid)
                     # ★ #1544 B3 回写图库行户口：深识队列补建台账靠 panel_id/record_id 定位
