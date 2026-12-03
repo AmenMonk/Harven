@@ -7952,7 +7952,11 @@ def switch_foreign_model():
             return jsonify({'success': False, 'error': '缺少 model 参数；切回本地模式请显式传 "ollama"'}), 400
         mm = get_multi_model_manager()
         # ★ 使用 set_current_model 持久化
+        # ★ #1642: 不再吞失败——旧版无视返回值照回 success:true，前端与内核状态错位
         result = mm.set_current_model(model)
+        if isinstance(result, dict) and result.get('success') is False:
+            return jsonify({'success': False, 'error': result.get('error', '切换失败'),
+                            'current': (config.get('current_model') or '')}), 400
         return jsonify({'success': True, 'current': model})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500

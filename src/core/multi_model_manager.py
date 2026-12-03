@@ -254,12 +254,19 @@ CONFIG_EXAMPLE = Path(__file__).parent.parent.parent / 'data' / 'multi_models.ex
 # ★ #1309（2026-10-29）本地模型判定唯一真家：全项目凡「选的是不是本地」判定一律调这里，
 #   禁止再手抄 (None,'','ollama') 清单——本次事故根因就是 cloud_link 手抄清单漏了
 #   'harveneye'，用户选本地被误判外脑模式 → #1288 代选换模型（不可原谅级，开发者定性）。
+# ★ #1642（2026-12-03）B方案源头收敛：模型中心生成的 'ollama:模型名' 完整ID会原样写入
+#   current_model（web_app.py:4619/4637），旧版只认裸名 → 本地被误判外脑 → 查外脑表空
+#   → 「模型未启用」拒答（qwen2.5:7b/qwen3-vl:4b 实锤，Ollama 本体完全正常）。
+#   三个前缀均有出处：'ollama:'(模型中心ID) / 'local:'(web_app:4646 剥前缀清单) /
+#   'chain:'(对话型组合，web_app:4672 预热排除项，同属本地阵营)。
 LOCAL_MODEL_IDS = (None, '', 'ollama', 'harveneye')
+LOCAL_MODEL_PREFIXES = ('ollama:', 'local:', 'chain:')
 
 
 def is_local_model(provider_id) -> bool:
-    """provider_id 是否本地阵营（未选/Ollama/HarvenEye）。单一真家，全局复用。"""
-    return (provider_id or '') in ('ollama', 'harveneye', '') or provider_id is None
+    """provider_id 是否本地阵营（未选/Ollama/HarvenEye/带本地前缀的完整ID）。单一真家，全局复用。"""
+    pid = provider_id or ''
+    return pid in ('ollama', 'harveneye', '') or pid.startswith(LOCAL_MODEL_PREFIXES)
 
 
 class MultiModelManager:
@@ -527,10 +534,12 @@ class MultiModelManager:
     def set_current_model(self, provider_id):
         """Set the current active model."""
         all_providers = self._get_all_providers()
-        # ★ #1275 节点⑦（2026-10-29）阵营分槽守卫：本地模型（ollama/harveneye）
-        #   绝不入外脑槽——本地模型改记 local 槽 + last_query_mode='local'
+        # ★ #1275 节点⑦（2026-10-29）阵营分槽守卫：本地模型绝不入外脑槽——
+        #   本地模型改记 local 槽 + last_query_mode='local'
         #   （只纠正记录归属，不代选不拦截；外脑槽记本地模型=拧巴状态根源）
-        if provider_id in ('ollama', 'harveneye'):
+        # ★ #1642（2026-12-03）：手抄清单改调唯一真家 is_local_model——
+        #   'ollama:qwen2.5:7b' 等带前缀完整ID也走本地分支（旧版漏判→Unknown provider→失败被吞）
+        if is_local_model(provider_id):
             try:
                 from src.utils.config import get_config
                 _cfg = get_config()
@@ -553,6 +562,9 @@ class MultiModelManager:
                     # ollama 阵营：具体模型名取用户配置的 default_model（不写死）
                     from src.utils.config import get_config as _gc2
                     _target = str((_gc2() or {}).get('default_model', '') or '').strip()
+                elif provider_id.startswith('ollama:'):
+                    # ★ #1642: 带前缀完整ID → 剥前缀取裸名预载（旧版会把带前缀ID直接喂给Ollama）
+                    _target = provider_id.split(':', 1)[1]
                 if _target:
                     local_model_swap.swap_in_async(_target, reason='set_current_model')
             except Exception as _e:
