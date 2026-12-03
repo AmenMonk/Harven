@@ -798,6 +798,34 @@ class ConversationEngine:
             _dg.mark_active()
         except Exception:
             pass
+        # ★ #1646（2026-12-03 A+A+A 定版）哈文改哈文：pending 改动清单的「同意/取消」
+        #   前置拦截——确认制护栏的执行闸门。只在确有 pending 清单时才查关键词，
+        #   正常聊天说「同意」完全不受影响；执行/取消/回滚全部本地完成，不经模型嘴。
+        try:
+            from src.core import self_modify as _sm
+            if _sm.has_pending():
+                _verdict = _sm.classify_reply(user_message)
+                if _verdict in ('approve', 'cancel'):
+                    _r = _sm.approve() if _verdict == 'approve' else _sm.cancel()
+                    _report = _r.get('report') or str(_r)
+                    yield ("model_source", {
+                        "model": "self_modify",
+                        "label": "🔧 哈文改哈文 · 本地执行",
+                        "is_external": False, "mode": "self_modify",
+                    })
+                    for _i in range(0, len(_report), 60):
+                        yield ("text", _report[_i:_i + 60])
+                    try:
+                        from src.models.database import save_message as _sm_save
+                        _sm_save(self.conversation_id, "user", user_message)
+                        _sm_save(self.conversation_id, "assistant", _report,
+                                 metadata={"source": "self_modify"})
+                    except Exception as _sme2:
+                        logger.warning(f"[Engine] #1646 改哈文结果落库失败: {_sme2}")
+                    yield ("done", None)
+                    return
+        except Exception as _sme:
+            logger.debug(f"[Engine] #1646 self_modify 拦截跳过: {_sme}")
         # ★ 2026-09-15 A方案: 带图消息 → 看图（优先级最高，不进快车道/路由）
         # ★ 2026-09-24 A方案改造（定版拍板）：识别方跟随用户当前模式（外脑/本地），
         #   不再强制本地 minicpm-v —— 图片发给谁由用户当前选择决定，隐私自己掌控

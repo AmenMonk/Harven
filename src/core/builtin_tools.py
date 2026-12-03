@@ -1150,6 +1150,38 @@ def search_conversation(query, limit=5):
         return {'success': False, 'results': [], 'error': str(e)}
 
 
+def self_modify_tool(action='plan', changes='', note=''):
+    """#1646 哈文改哈文：生成/查询自己的改动清单（执行与取消由用户回复触发，不经本工具）
+
+    Args:
+        action: plan=提交改动清单（等用户同意） | status=查当前 pending 清单
+        changes: JSON 数组字符串，每项 {"path": 相对路径, "op": "write|replace|delete",
+                 "content": 新内容或替换文本, "find": replace 时的原文, "reason": 改动理由}
+        note: 一句话说明这次改动目的
+    """
+    try:
+        from src.core import self_modify as _sm
+        if action == 'plan':
+            if isinstance(changes, str):
+                try:
+                    changes = json.loads(changes) if changes.strip() else []
+                except Exception:
+                    return {'success': False, 'error': 'changes 需为 JSON 数组字符串'}
+            elif not isinstance(changes, list):
+                changes = []
+            return _sm.make_plan(changes=changes, note=note)
+        if action == 'status':
+            _p = _sm.get_pending()
+            if not _p:
+                return {'success': True, 'pending': False, 'report': '当前没有待确认的改动清单'}
+            return {'success': True, 'pending': True, 'plan': _p}
+        return {'success': False,
+                'error': 'action 只支持 plan/status。执行由用户回复「同意」触发、取消由「取消」触发——'
+                         '这是确认制护栏，模型不可绕过；用户同意前严禁声称已改好'}
+    except Exception as e:
+        return {'success': False, 'error': str(e)}
+
+
 def execute_skill(skill_id, user_input=''):
     """执行Skill（对应WorkBuddy的Skill工具）"""
     try:
@@ -3308,6 +3340,9 @@ TOOL_REGISTRY = {
     'uninstall_model': {'function': uninstall_model, 'description': '卸载模型（仅在用户明确要求删除/卸载模型时调用；用户讨论模型问题时禁止调用）', 'params': {'name': 'str'}},
     'install_package': {'function': install_package, 'description': '安装Python包', 'params': {'name': 'str'}},
 
+    # ★ #1646（2026-12-03 A+A+A 定版）：哈文改哈文——确认制自修改
+    'self_modify': {'function': self_modify_tool, 'description': '哈文改哈文：用户要求修改哈文自身（改技能/改配方/改源码修bug加功能）时，先用本工具 action=plan 提交改动清单（每个文件一条：path相对路径、op=write全量写/replace查找替换/delete删除、content新内容、find替换原文、reason理由），清单会自动过白名单校验（data/skills、data/chains、src 可改；config.yaml/数据库/模型/启动脚本是禁区），生成后转述清单给用户并等他回复「同意」执行或「取消」作废——用户同意前严禁声称已改好，执行/回滚由系统自动完成（改前备份+编译验证+失败自动回滚）。action=status 查当前待确认清单', 'params': {'action': 'str', 'changes': 'str', 'note': 'str'}, 'param_docs': {'action': 'plan=提交改动清单 | status=查当前待确认清单', 'changes': 'JSON数组字符串：[{"path":"data/skills/xx/SKILL.md","op":"write","content":"新内容","reason":"为什么改"}]；op=replace 时需另给 find 原文', 'note': '一句话改动目的'}},
+
     # 知识/搜索工具
     # ★ 方案A 联网授权制（2026-10-05 定版拍板）：联网类工具不再常驻 FC——
     #   仅当用户点🌐联网按钮（web_search=True）时才注入/可执行。requires 门禁三处生效：
@@ -3646,6 +3681,8 @@ CORE_TOOL_NAMES = {
                           #   等于教一个不存在的工具 →「这张图里面有什么是哪天的对话」
                           #   GLM 只能就近抓 search_images 翻图库（20:52 实锤 4 连调）。
                           #   #925/#1497 同款病根第三次发作，对话检索是核心能力必须常驻
+    'self_modify',        # ★ #1646（2026-12-03）：哈文改哈文确认制入口——藏目录里 GLM
+                          #   调不动（#925 同款病根第四次预防），必须常驻才能接「帮我改XX」
 }
 
 # 可选工具探测缓存
