@@ -840,10 +840,18 @@ def search_history(query, limit=5):
         #   4 条真正目标（标题就是「这张图里是什么」）挤出了结果。
         import re as _re
         clean = _re.sub(r'[\s，。？！,\.?!、：:；;（）()\[\]【】「」"\'？?！!。.]+', '', q)
+        # ★ #1645 修正：滑窗只吃中文片段——ASCII 2字窗（to/pi/er…）会撞 URL/英文单词
+        #   误报（实锤：查询含 'topic' 时 'to''pi' 撞上正文 '/api/' 'photos'）。
+        #   ASCII 段按整词匹配且长度≥3 才入窗。
         grams = []
-        if len(clean) >= 2:
-            grams = [clean[i:i + 2] for i in range(len(clean) - 1)]
-            # 去重保序，最多12个防SQL膨胀
+        for seg in _re.findall(r'[\u4e00-\u9fff]+|[A-Za-z0-9]+', clean):
+            if _re.match(r'[\u4e00-\u9fff]', seg):
+                if len(seg) >= 2:
+                    grams.extend(seg[i:i + 2] for i in range(len(seg) - 1))
+            elif len(seg) >= 3:
+                grams.append(seg)
+        # 去重保序，最多12个防SQL膨胀
+        if grams:
             seen = set()
             grams = [g for g in grams if not (g in seen or seen.add(g))][:12]
 

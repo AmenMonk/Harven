@@ -3281,7 +3281,7 @@ TOOL_REGISTRY = {
     'edit_file': {'function': edit_file, 'description': '编辑文件(精确替换)', 'params': {'path': 'str', 'old_string': 'str', 'new_string': 'str'}},
     'delete_path': {'function': delete_path, 'description': '删除文件/目录', 'params': {'path': 'str'}},
     # ★ A批A5(2026-09-13): search×4→1（旧名保留为别名，不注入FC目录）
-    'search': {'function': search_tool, 'description': '统一搜索：type=content搜文件内容|filename搜文件名|knowledge搜知识库|conversation搜历史对话。用户问"找文件/搜记录/知识库里有没有"时调用', 'params': {'type': 'str', 'pattern': 'str', 'path': 'str', 'file_type': 'str', 'limit': 'int'}},
+    'search': {'function': search_tool, 'description': '统一搜索：type=content搜文件内容|filename搜文件名|knowledge搜知识库|conversation搜历史对话。★ 对话历史触发句式（#1645）：用户问「是哪天的对话」「之前说的」「记录里有没有」「找之前的聊天/对话」「我们什么时候聊过」时，必须先调本工具且 type=conversation 搜历史对话，再按结果回答——先搜对话记录，搜不到再考虑图库(search_images)/文件等其他目标；禁止把历史短语当当前消息解读，禁止跳过对话搜索直接改调别的工具。用户问"找文件/搜记录/知识库里有没有"时也调本工具', 'params': {'type': 'str', 'pattern': 'str', 'path': 'str', 'file_type': 'str', 'limit': 'int'}},
     'search_content': {'function': search_content, 'description': '搜索文件内容', 'params': {'pattern': 'str', 'path': 'str', 'file_type': 'str'}, 'alias': True},
     'search_files': {'function': search_files, 'description': '搜索文件名', 'params': {'pattern': 'str', 'path': 'str'}, 'alias': True},
 
@@ -3299,9 +3299,9 @@ TOOL_REGISTRY = {
     'web_search': {'function': web_search, 'description': '联网搜索', 'params': {'query': 'str'}, 'requires': 'web_search_enabled'},
     'search_knowledge': {'function': search_knowledge, 'description': '搜索知识库', 'params': {'query': 'str'}, 'alias': True},
     'list_knowledge': {'function': list_knowledge, 'description': '列出知识库内容（已导入的文件/条目）', 'params': {}},
-    'search_conversation': {'function': search_conversation, 'description': '搜索历史对话', 'params': {'query': 'str'}, 'alias': True},
+    'search_conversation': {'function': search_conversation, 'description': '搜索历史对话记录（聊过什么、哪天聊的、之前说过的话）。★ 触发句式：用户问「是哪天的对话」「之前说的」「记录里有没有」「找之前的聊天/对话」「我们什么时候聊过」「帮我想想之前」时，必须第一个调本工具，再按结果回答。★ 优先级：先搜对话记录（本工具）→ 搜不到再考虑 search_images 图库等其他工具；用户问「XX 是哪天的对话/之前说的 XX 在哪天聊的」是在查历史，不是要你现在看图或干活，禁止跳过本工具直接改调别的工具。查不到就如实说记录里没有，禁止编造', 'params': {'query': 'str'}, 'alias': True},
     # ★ #920 统一图库检索（2026-09-27）：找图片/照片唯一正式通道
-    'search_images': {'function': search_images_tool, 'description': '搜索哈文图库里的图片/照片（手机拍照、聊天发图、面板附件、知识库图片都在这）。用户问"找照片/那图呢/我拍过的XX/冰箱照片"时调用本工具，禁止去文件系统扫描。找到后用 Markdown 图片语法 ![](url) 展示。★ 护栏（2026-11-15）：用户要的是关键词/建议/英文单词/知识解释等纯知识问答时（如"乡村曲风用什么乐器、给几个英文词"）禁止调用本工具，直接用自己的知识回答——搜图库只会答非所问（qwen3-vl 误触实锤）', 'params': {'q': 'str', 'album': 'str', 'panel_id': 'str', 'limit': 'int'}},
+    'search_images': {'function': search_images_tool, 'description': '搜索哈文图库里的图片/照片（手机拍照、聊天发图、面板附件、知识库图片都在这）。用户问"找照片/那图呢/我拍过的XX/冰箱照片"时调用本工具，禁止去文件系统扫描。找到后用 Markdown 图片语法 ![](url) 展示。★ 护栏（2026-11-15）：用户要的是关键词/建议/英文单词/知识解释等纯知识问答时（如"乡村曲风用什么乐器、给几个英文词"）禁止调用本工具，直接用自己的知识回答——搜图库只会答非所问（qwen3-vl 误触实锤）。★ 护栏2（#1645）：用户问的是对话历史（"XX是哪天的对话/之前说的/找之前的聊天"）时禁止调用本工具，必须先调 search_conversation 搜对话记录——查历史归对话搜索管，图库只管找图片本身', 'params': {'q': 'str', 'album': 'str', 'panel_id': 'str', 'limit': 'int'}},
     # ★ #925 T4 记忆相册：看图说话（编故事/写诗/讲给孩子听），紧跟 search_images 用
     'describe_image': {'function': describe_image_tool, 'description': '看图说话：给图库里某张照片编故事/写诗/讲给孩子听（本地视觉免费）。用户说「给那张照片编个故事/写首诗」时用：先 search_images 拿到图片 id，再调本工具（img_id=图片id，style=story/poem/kid/desc）', 'params': {'img_id': 'int', 'style': 'str'}},
     'manage_album': {'function': manage_album_tool, 'description': '相册管理：建相册/把照片移入相册/按人脸把某位家人的照片归到一个相册。用户说「建个XX相册」「把这几张移到XX」「把老谭的照片归一起」时必须调本工具动手，严禁嘴上说已归类而不调工具。action=list 列全部相册 | action=create 建相册(name=相册名) | action=move 移照片(先 search_images 拿 id，传 img_ids=[...] 和 name=目标相册) | action=move_faces 人脸归册(person=家人名字，本地人脸识别扫全库后自动移入 name 或 person 同名相册)', 'params': {'action': 'str', 'name': 'str', 'img_id': 'int', 'img_ids': 'list', 'person': 'str'}},

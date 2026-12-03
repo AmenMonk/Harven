@@ -28,7 +28,7 @@ assert len(r2) == 9, f'场景2条数错: {len(r2)}'
 blk = r2[0]['content']
 assert blk.startswith('【更早对话目录】'), '目录块头缺失'
 assert '用户:' in blk and '哈文:' in blk, '角色标签缺失'
-assert 'search_conversation' in blk, '检索指引缺失'
+assert 'type=conversation' in blk, '检索指引缺失'  # ★ #1645: 指引用真名 search(type=conversation)
 assert r2[-1]['content'].startswith('消息29'), '近窗应保留最新'
 assert any('消息0' in x['content'] for x in r2), '最旧目录应含消息0'
 print('场景2 长会话两层结构: PASS  目录行数=', blk.count('\n'))
