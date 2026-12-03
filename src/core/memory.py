@@ -857,12 +857,26 @@ def search_history(query, limit=5):
 
         pool = {}  # key=(conversation_id, role, created_at) → {'row':row, 'score':int, 'exact':bool}
 
+        # ★ #1645c（2026-12-03 实锤）：自引用污染屏蔽——刚落库≤90秒的消息就是
+        #   「正在问的这句」，搜历史时永远是噪声（近窗上下文里本来就有原文），
+        #   不屏蔽则每问一次就给结果池加一条自己，连问几次真目标全被挤掉。
+        from datetime import datetime as _dtmod
+        _cutoff = _dtmod.now().timestamp() - 90
+
+        def _is_fresh(r):
+            try:
+                return _dtmod.strptime(r['created_at'], '%Y-%m-%d %H:%M:%S').timestamp() > _cutoff
+            except Exception:
+                return False
+
         # 第一轮：整句匹配（内容 OR 标题）——命中加基础分 10 保证排在分词命中前
         exact = conn.execute(
             base_sql + "AND (m.content LIKE ? OR c.title LIKE ?) "
             "ORDER BY m.created_at DESC LIMIT ?",
             [f'%{q}%', f'%{q}%', limit * 2]).fetchall()
         for r in exact:
+            if _is_fresh(r):
+                continue
             k = (r['conversation_id'], r['role'], r['created_at'])
             pool[k] = {'row': r, 'score': 10, 'exact': True}
 
@@ -876,6 +890,8 @@ def search_history(query, limit=5):
                 base_sql + f"AND ({cond}) ORDER BY m.created_at DESC LIMIT 60",
                 params).fetchall()
             for r in cand:
+                if _is_fresh(r):
+                    continue
                 k = (r['conversation_id'], r['role'], r['created_at'])
                 gs = (r['content'] or '')
                 gt = (r['title'] or '')
@@ -891,7 +907,15 @@ def search_history(query, limit=5):
         conn.close()
         if not pool:
             return []
-        ranked = sorted(pool.values(),
+        # ★ #1645c: 按会话去重——同一会话只保留最高分一条。实锤：今天连问 5 次
+        #   同一句，5 条自引用（整句分 31）把库里 5 个真目标「这张图里是什么」
+        #   （分词分 ~9）全部挤出 limit=5 的结果池，模型只能答「就是今天刚问的」。
+        best_by_conv = {}
+        for v in pool.values():
+            cid = v['row']['conversation_id']
+            if cid not in best_by_conv or v['score'] > best_by_conv[cid]['score']:
+                best_by_conv[cid] = v
+        ranked = sorted(best_by_conv.values(),
                         key=lambda d: (-d['score'], d['row']['created_at'] or ''),
                         )[:limit]
         # ★ #1641: 命中原文截断500字/条——检索注入也要防超载，完整原文让用户翻会话看
