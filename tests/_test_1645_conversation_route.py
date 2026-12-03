@@ -24,17 +24,16 @@ for kw in ['对话检索触发句式', '是哪天的对话', '之前说的', '�
     check(f'system prompt 含「{kw}」', kw in eng_src)
 check('远窗目录消息含触发句式指引（真名）', '也必须先调 search（type=conversation）查历史' in eng_src)
 
-# ── 2. 模型真实视图：FC 注入清单（get_tool_definitions）──
-from src.core.builtin_tools import get_tool_definitions, search_conversation
-defs = get_tool_definitions()
+# ── 2. 模型真实视图：常驻 FC 清单（get_fc_bundle，引擎实际注入的就是它）──
+from src.core.builtin_tools import get_fc_bundle, get_tool_definitions, search_conversation
+defs, catalog = get_fc_bundle()
 by_name = {d['function']['name']: d['function']['description'] for d in defs}
-check('search 在 FC 注入清单', 'search' in by_name)
-check('search_conversation 是别名（不在注入清单，符合现状）', 'search_conversation' not in by_name)
+check(f'search 已升常驻（常驻工具数={len(by_name)}）', 'search' in by_name)
 sd = by_name.get('search', '')
 for kw in ['对话历史触发句式', '是哪天的对话', 'type=conversation', '先搜对话记录，搜不到再考虑',
            '禁止跳过对话搜索直接改调']:
-    check(f'search 注入描述含「{kw}」', kw in sd)
-check('search_images 注入描述含护栏2', '护栏2（#1645）' in by_name.get('search_images', '')
+    check(f'search 常驻描述含「{kw}」', kw in sd)
+check('search_images 常驻描述含护栏2', '护栏2（#1645）' in by_name.get('search_images', '')
       and '必须先调 search_conversation' in by_name.get('search_images', ''))
 
 # ── 3. 真实库链路仍通（事故句可搜到）──
