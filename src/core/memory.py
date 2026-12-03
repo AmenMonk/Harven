@@ -806,14 +806,21 @@ def ai_consolidate_memories(conversation_id=None, model_name=None):
 
 
 def search_history(query, limit=5):
-    """搜索历史对话内容
+    """搜索历史对话内容与标题
+
+    ★ #1644（2026-12-03）两级检索增强：
+    实锤：用户问「这张图里面有什么是哪天的对话」→ GLM 拿原话整句 LIKE，库里原文
+    是「这张图里是什么」差两字就匹配失败；且旧版只搜 m.content 不搜对话标题，
+    用户在列表里肉眼可见的对话搜索却空手而归。
+    修复：①标题入搜（OR c.title LIKE）②整句无结果→2字滑窗分词 OR 匹配按命中数排序
+    ③返回标注命中来源（标题/内容）供模型如实转述。
 
     Args:
         query: 搜索关键词
         limit: 返回条数上限
 
     Returns:
-        list: [{conversation_id, title, role, content, created_at}, ...]
+        list: [{conversation_id, title, role, content, created_at, match_in}, ...]
     """
     try:
         from src.models.database import get_connection
@@ -821,21 +828,77 @@ def search_history(query, limit=5):
         db_path = Path(__file__).parent.parent.parent / 'data' / 'sqlite' / 'lingzhi.db'
         conn = get_connection(str(db_path))
         conn.row_factory = __import__('sqlite3').Row
-        rows = conn.execute(
-            "SELECT m.conversation_id, c.title, m.role, m.content, m.created_at "
-            "FROM messages m JOIN conversations c ON m.conversation_id = c.id "
-            "WHERE m.content LIKE ? AND m.role IN ('user','assistant') "
+        q = (query or '').strip()
+        if not q:
+            conn.close()
+            return []
+        base_sql = ("SELECT m.conversation_id, c.title, m.role, m.content, m.created_at "
+                    "FROM messages m JOIN conversations c ON m.conversation_id = c.id "
+                    "WHERE m.role IN ('user','assistant') ")
+        # ★ #1644 合并评分制（替代「整句短路」初版）：整句命中与分词命中进同一池子
+        #   统一评分排序——初版实测教训：今天对话恰好引用过原话，整句短路把库里
+        #   4 条真正目标（标题就是「这张图里是什么」）挤出了结果。
+        import re as _re
+        clean = _re.sub(r'[\s，。？！,\.?!、：:；;（）()\[\]【】「」"\'？?！!。.]+', '', q)
+        grams = []
+        if len(clean) >= 2:
+            grams = [clean[i:i + 2] for i in range(len(clean) - 1)]
+            # 去重保序，最多12个防SQL膨胀
+            seen = set()
+            grams = [g for g in grams if not (g in seen or seen.add(g))][:12]
+
+        pool = {}  # key=(conversation_id, role, created_at) → {'row':row, 'score':int, 'exact':bool}
+
+        # 第一轮：整句匹配（内容 OR 标题）——命中加基础分 10 保证排在分词命中前
+        exact = conn.execute(
+            base_sql + "AND (m.content LIKE ? OR c.title LIKE ?) "
             "ORDER BY m.created_at DESC LIMIT ?",
-            [f'%{query}%', limit]
-        ).fetchall()
+            [f'%{q}%', f'%{q}%', limit * 2]).fetchall()
+        for r in exact:
+            k = (r['conversation_id'], r['role'], r['created_at'])
+            pool[k] = {'row': r, 'score': 10, 'exact': True}
+
+        # 第二轮：2字滑窗分词 OR 匹配（兜底改说法/错字），与整句结果合并评分
+        if grams:
+            cond = ' OR '.join(['m.content LIKE ? OR c.title LIKE ?'] * len(grams))
+            params = []
+            for g in grams:
+                params += [f'%{g}%', f'%{g}%']
+            cand = conn.execute(
+                base_sql + f"AND ({cond}) ORDER BY m.created_at DESC LIMIT 60",
+                params).fetchall()
+            for r in cand:
+                k = (r['conversation_id'], r['role'], r['created_at'])
+                gs = (r['content'] or '')
+                gt = (r['title'] or '')
+                score = sum(1 if g in gs else 0 for g in grams) \
+                    + sum(2 if g in gt else 0 for g in grams)  # 标题命中权重x2（用户肉眼所见优先）
+                if k in pool:
+                    pool[k]['score'] += score
+                else:
+                    # 阈值：分词命中至少2分（1个2字词=1分）才入池——防单词撞车误报
+                    if score >= 2:
+                        pool[k] = {'row': r, 'score': score, 'exact': False}
+
         conn.close()
+        if not pool:
+            return []
+        ranked = sorted(pool.values(),
+                        key=lambda d: (-d['score'], d['row']['created_at'] or ''),
+                        )[:limit]
         # ★ #1641: 命中原文截断500字/条——检索注入也要防超载，完整原文让用户翻会话看
+        # ★ #1644: 标注命中来源，模型能如实转述「在哪找到的」
         out = []
-        for r in rows:
-            d = dict(r)
+        for item in ranked:
+            d = dict(item['row'])
             c = d.get('content') or ''
             if len(c) > 500:
                 d['content'] = c[:500] + '…（原文已截断）'
+            if item['exact']:
+                d['match_in'] = '标题' if q in (d.get('title') or '') else '内容'
+            else:
+                d['match_in'] = '分词匹配'
+            d['score'] = item['score']
             out.append(d)
         return out
     except Exception as e:
