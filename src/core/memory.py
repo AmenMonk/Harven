@@ -829,7 +829,15 @@ def search_history(query, limit=5):
             [f'%{query}%', limit]
         ).fetchall()
         conn.close()
-        return [dict(r) for r in rows]
+        # ★ #1641: 命中原文截断500字/条——检索注入也要防超载，完整原文让用户翻会话看
+        out = []
+        for r in rows:
+            d = dict(r)
+            c = d.get('content') or ''
+            if len(c) > 500:
+                d['content'] = c[:500] + '…（原文已截断）'
+            out.append(d)
+        return out
     except Exception as e:
         logger.error(f"[Memory] search_history 失败: {e}")
         return []

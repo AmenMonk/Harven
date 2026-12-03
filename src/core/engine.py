@@ -1263,27 +1263,59 @@ class ConversationEngine:
 
     def _build_context(self):
         """
-        构建发送给模型的上下文（动态摘要策略）
-        - 最近4轮(8条)：全量保留
-        - 更早的历史：只保留user消息（去掉assistant长回复以节省token）
-        - 最早的用户消息最多保留3条，避免无限增长
-        ★ 2026-07-21: 8轮→4轮，减少旧话题污染当前问题
+        构建发送给模型的上下文（★ #1641 两层结构：近窗原文 + 远窗目录）
+        - 近窗（最近8条）：原文全量保留（user+assistant 都留，旧版丢assistant细节）
+        - 远窗（更早历史）：每条压成一行目录「用户: 前40字…」，
+          本地字符串截取零token、不落库、不改前端展示（前端走独立接口）
+        - 目录区总长上限 6000 字（防极端超长），从新到旧保留
+        - 细节按需取回：system prompt 已指引模型用 search_conversation 查原文
+        ★ 2026-12-03: 替换旧「只留3条user消息」策略——旧版早期上下文断层且浪费
         """
         all_msgs = self.history
-        n_recent = 8  # 4轮 × 2（★ 2026-07-21: 从16减到8，防止旧话题干扰）
+        n_recent = 8  # 4轮 × 2
 
         if len(all_msgs) <= n_recent:
             return all_msgs
 
-        # 最近4轮全量
         recent = all_msgs[-n_recent:]
-
-        # 更早的：只取user消息，最多3条
         older = all_msgs[:-n_recent]
-        early_user = [m for m in older if m["role"] == "user"]
-        early_summary = early_user[-3:]  # 最多3条最早的用户消息
 
-        return early_summary + recent
+        # 远窗：逐条压一行目录（零token本地截取，不落库）
+        catalog = []
+        for m in older:
+            role = m.get('role', '')
+            if role == 'thinking':
+                continue
+            label = '用户' if role == 'user' else ('哈文' if role == 'assistant' else '系统')
+            content = (m.get('content') or '').strip().replace('\n', ' ')
+            if not content:
+                continue
+            cut = content[:40]
+            catalog.append(f"{label}: {cut}{'…' if len(content) > 40 else ''}")
+
+        # 目录区上限，从新到旧保留
+        CATALOG_LIMIT = 6000
+        total = 0
+        kept = []
+        for line in reversed(catalog):
+            _ln = len(line)
+            if total + _ln > CATALOG_LIMIT:
+                break
+            kept.append(line)
+            total += _ln
+        kept.reverse()
+
+        out = list(recent)
+        if kept:
+            out = [{
+                "role": "system",
+                "content": (
+                    "【更早对话目录】以下是本会话更早对话的目录（每行一条缩略，原文已收起）。"
+                    "需要其中任何细节时，调用 search_conversation 工具按关键词查询原文，"
+                    "不要凭目录猜测具体内容：\n" + "\n".join(kept)
+                ),
+            }] + out
+        return out
 
     def _inject_memory_and_tasks(self, system_prompt, user_message=None):
         """P1-4: 统一注入记忆上下文 + 任务上下文（消除两处重复代码）"""
@@ -5076,6 +5108,7 @@ with open(os.path.join('skills', 'my_skill.md'), 'w', encoding='utf-8') as f:
 - 不知道就说不知道，不要编造
 - **行动也必须诚实**：凡是「保存/记录/记账/设置/删除」类操作，只有当你真正调用了工具并确认成功后，才能说"已经记好/已保存"；没有实际执行就只能说"我可以帮你记"，并把要记的内容列出来请用户确认。**严禁凭空宣称"已经帮你记上啦"**
 - **只回答用户最新的一条消息**。对话历史中已回答过的问题不要重复回答。如果用户改了话题，专注新话题。
+- 【历史对话是目录式摘要】更早的对话历史只显示目录（每行一条缩略）。需要其中的细节时，调用 search_conversation 工具按关键词查询原文；查不到就如实说记不清，禁止凭目录行编造细节。
 """
 
         # 构建上下文
@@ -6397,7 +6430,8 @@ with open(os.path.join('skills', 'my_skill.md'), 'w', encoding='utf-8') as f:
                         # ★ 2026-07-18: 工具执行后二次推理——让模型解读执行结果
                         try:
                             yield ("text", "\n\n")  # 分隔线
-                            second_messages = list(self.history)
+                            # ★ #1641: 二次推理同样走两层上下文（原全量 self.history 在长会话下必溢出）
+                            second_messages = self._build_context()
                             second_stream = self.model.chat(second_messages, stream=True, temperature=self._temperature)
                             for chunk in second_stream:
                                 if chunk:
