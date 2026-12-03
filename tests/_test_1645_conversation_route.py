@@ -47,15 +47,34 @@ r2 = search_tool(type='conversation', query='卤肉')
 check(f'search(type=conversation) 命中={len(r2.get("results", []))}条(期望≥1)', r2.get('success') and len(r2.get('results', [])) >= 1)
 
 # ── 5. #1645c 会话去重 + 自引用污染屏蔽（真实库）──
+# ★ 注意用 limit=10（与 search 工具真实行为一致）：连测多轮时测试会话占坑多，
+#   limit=5 会把真目标挤出台面（2026-12-03 21:18 实锤），limit=10 才是工具实态
 import datetime as _dtm
 from src.core.memory import search_history
-r3 = search_history('这张图里面有什么', limit=5)
+r3 = search_history('这张图里面有什么', limit=10)
 cids = [x.get('conversation_id') for x in r3]
 check(f'事故句命中={len(r3)}条', len(r3) >= 1)
 check('会话去重（结果无重复会话）', len(cids) == len(set(cids)))
 cutoff = (_dtm.datetime.now() - _dtm.timedelta(seconds=90)).strftime('%Y-%m-%d %H:%M:%S')
 check('无≤90秒自引用消息（刚问的不算历史）', all((x.get('created_at') or '') < cutoff for x in r3))
 check('真目标浮出（含「这张图里是什么」旧会话）', any('这张图里是什么' in (x.get('title') or '') for x in r3))
+
+# ── 6. #1645e GLM 填参失误抢救（21:15 实锤：type 漏传、path='conversation'）──
+r4 = search_tool(pattern='这张图里面有什么', path='conversation')
+c4 = set(x.get('conversation_id') for x in r4.get('results', []))
+check(f'path 误填抢救命中={len(r4.get("results", []))}条(期望≥5)', len(r4.get('results', [])) >= 5)
+check('path 误填抢救结果是多会话', len(c4) >= 3)
+r5 = search_tool(pattern='这张图', path='对话')
+check('中文别名「对话」可识别', len(r5.get('results', [])) >= 1)
+# 参数文档进真实 schema
+sd2 = by_name  # 常驻清单
+# 需要重新拿 defs 看 properties
+from src.core.builtin_tools import get_fc_bundle as _gfb
+_d2, _c2 = _gfb()
+sd_full = next(d for d in _d2 if d['function']['name'] == 'search')
+_p = sd_full['function']['parameters']['properties']
+check('type 参数文档已进 schema（必填枚举说明）', '必填搜索域枚举' in _p['type']['description'])
+check('type 已标必填', 'type' in sd_full['function']['parameters'].get('required', []))
 
 print(f"\n结果: PASS={PASS} FAIL={FAIL}")
 sys.exit(0 if FAIL == 0 else 1)

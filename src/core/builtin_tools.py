@@ -2097,6 +2097,19 @@ def search_tool(type='content', pattern='', query='', path='', file_type='', lim
         limit: 结果上限（仅 knowledge/conversation 用）
     """
     q = query or pattern
+    # ★ #1645e（2026-12-03 21:15 实锤）：GLM 把搜索域填进了 path（"path":"conversation"）
+    #   而漏传 type → 三连调全部落进默认 search_content 去搜磁盘文件，对话检索全军覆没。
+    #   容错抢救：type 缺省/默认 且 path 值是已知搜索域别名 → 视为 type，path 清空。
+    _TYPE_ALIASES = {
+        'conversation': 'conversation', '对话': 'conversation', '聊天': 'conversation',
+        '聊天记录': 'conversation', '历史': 'conversation', '历史对话': 'conversation',
+        'content': 'content', '文件内容': 'content',
+        'filename': 'filename', '文件名': 'filename',
+        'knowledge': 'knowledge', '知识库': 'knowledge',
+    }
+    if (not type or type == 'content') and (path or '').strip().lower() in _TYPE_ALIASES:
+        type = _TYPE_ALIASES[path.strip().lower()]
+        path = ''
     if type == 'filename':
         return search_files(pattern=q, path=path or '.')
     if type == 'knowledge':
@@ -3284,7 +3297,7 @@ TOOL_REGISTRY = {
     'edit_file': {'function': edit_file, 'description': '编辑文件(精确替换)', 'params': {'path': 'str', 'old_string': 'str', 'new_string': 'str'}},
     'delete_path': {'function': delete_path, 'description': '删除文件/目录', 'params': {'path': 'str'}},
     # ★ A批A5(2026-09-13): search×4→1（旧名保留为别名，不注入FC目录）
-    'search': {'function': search_tool, 'description': '统一搜索：type=content搜文件内容|filename搜文件名|knowledge搜知识库|conversation搜历史对话。★ 对话历史触发句式（#1645）：用户问「是哪天的对话」「之前说的」「记录里有没有」「找之前的聊天/对话」「我们什么时候聊过」时，必须先调本工具且 type=conversation 搜历史对话，再按结果回答——先搜对话记录，搜不到再考虑图库(search_images)/文件等其他目标；禁止把历史短语当当前消息解读，禁止跳过对话搜索直接改调别的工具。命中多条时把各会话按日期列全（标题+日期）供用户辨认，不要只挑一条；最近几小时内的重复提问不算真目标，更早的原始对话也要报。用户问"找文件/搜记录/知识库里有没有"时也调本工具', 'params': {'type': 'str', 'pattern': 'str', 'path': 'str', 'file_type': 'str', 'limit': 'int'}},
+    'search': {'function': search_tool, 'description': '统一搜索：type=content搜文件内容|filename搜文件名|knowledge搜知识库|conversation搜历史对话。★ 对话历史触发句式（#1645）：用户问「是哪天的对话」「之前说的」「记录里有没有」「找之前的聊天/对话」「我们什么时候聊过」时，必须先调本工具且 type=conversation 搜历史对话，再按结果回答——先搜对话记录，搜不到再考虑图库(search_images)/文件等其他目标；禁止把历史短语当当前消息解读，禁止跳过对话搜索直接改调别的工具。命中多条时把各会话按日期列全（标题+日期）供用户辨认，不要只挑一条；最近几小时内的重复提问不算真目标，更早的原始对话也要报。用户问"找文件/搜记录/知识库里有没有"时也调本工具', 'params': {'type': 'str', 'pattern': 'str', 'path': 'str', 'file_type': 'str', 'limit': 'int'}, 'param_docs': {'type': '★必填搜索域枚举：conversation=历史对话 | content=文件内容 | filename=文件名 | knowledge=知识库（搜对话历史必须传 conversation，严禁漏传或填到 path）', 'pattern': '搜索关键词', 'path': '目录过滤（仅搜文件时用；搜对话/知识库时留空）', 'file_type': '扩展名过滤（仅搜文件内容时用）', 'limit': '结果条数上限（默认10）'}},
     'search_content': {'function': search_content, 'description': '搜索文件内容', 'params': {'pattern': 'str', 'path': 'str', 'file_type': 'str'}, 'alias': True},
     'search_files': {'function': search_files, 'description': '搜索文件名', 'params': {'pattern': 'str', 'path': 'str'}, 'alias': True},
 
@@ -3520,16 +3533,20 @@ def get_tool_definitions(allow_web_search=False):
             if clean_type not in type_map:
                 clean_type = 'string'
 
+            # ★ #1645e：参数级说明文档（param_docs）——此前统一占位「xx参数」，
+            #   GLM 不知道 type 是必填枚举，把 conversation 填进 path 实锤（21:15）
+            _pdoc = (info.get('param_docs') or {}).get(param_name) or f'{param_name}参数'
             properties[param_name] = {
                 'type': type_map.get(clean_type, 'string'),
-                'description': f'{param_name}参数'
+                'description': _pdoc
             }
-            # 简单判断必填参数
+            # 简单判断必填参数（★ #1645e: 'type' 加入——search 工具的搜索域必填，
+            #   全库仅 search 用 type 参数，不影响他工具）
             if param_name in ('url', 'save_path', 'command', 'path', 'content',
                             'old_string', 'new_string', 'pattern', 'query',
                             'name', 'model_id', 'question', 'subject',
                             'to', 'body', 'address', 'password', 'item_id',
-                            'title', 'remind_at'):
+                            'title', 'remind_at', 'type'):
                 required.append(param_name)
 
         tool_def = {
