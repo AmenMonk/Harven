@@ -1132,18 +1132,19 @@ def task_list():
     return {'success': True, 'tasks': list(tasks.values())}
 
 
-def search_conversation(query):
+def search_conversation(query, limit=5):
     """搜索历史对话（对应WorkBuddy的conversation_search）
 
     Args:
         query: 搜索关键词
+        limit: 返回条数上限（★ #1645d 统一入口透传）
 
     Returns:
         dict: {success: bool, results: list, error: str}
     """
     try:
         from src.core.memory import search_history
-        results = search_history(query, limit=5)
+        results = search_history(query, limit=limit)
         return {'success': True, 'results': results, 'error': ''}
     except Exception as e:
         return {'success': False, 'results': [], 'error': str(e)}
@@ -2101,7 +2102,9 @@ def search_tool(type='content', pattern='', query='', path='', file_type='', lim
     if type == 'knowledge':
         return search_knowledge(query=q)
     if type == 'conversation':
-        return search_conversation(query=q)
+        # ★ #1645d：limit 参数透传——此前硬编码丢参，模型永远只拿 5 条，
+        #   重复提问占榜时真目标被挤出视野
+        return search_conversation(query=q, limit=max(5, min(int(limit or 10), 20)))
     return search_content(pattern=q, path=path or '.', file_type=file_type)
 
 
@@ -3281,7 +3284,7 @@ TOOL_REGISTRY = {
     'edit_file': {'function': edit_file, 'description': '编辑文件(精确替换)', 'params': {'path': 'str', 'old_string': 'str', 'new_string': 'str'}},
     'delete_path': {'function': delete_path, 'description': '删除文件/目录', 'params': {'path': 'str'}},
     # ★ A批A5(2026-09-13): search×4→1（旧名保留为别名，不注入FC目录）
-    'search': {'function': search_tool, 'description': '统一搜索：type=content搜文件内容|filename搜文件名|knowledge搜知识库|conversation搜历史对话。★ 对话历史触发句式（#1645）：用户问「是哪天的对话」「之前说的」「记录里有没有」「找之前的聊天/对话」「我们什么时候聊过」时，必须先调本工具且 type=conversation 搜历史对话，再按结果回答——先搜对话记录，搜不到再考虑图库(search_images)/文件等其他目标；禁止把历史短语当当前消息解读，禁止跳过对话搜索直接改调别的工具。用户问"找文件/搜记录/知识库里有没有"时也调本工具', 'params': {'type': 'str', 'pattern': 'str', 'path': 'str', 'file_type': 'str', 'limit': 'int'}},
+    'search': {'function': search_tool, 'description': '统一搜索：type=content搜文件内容|filename搜文件名|knowledge搜知识库|conversation搜历史对话。★ 对话历史触发句式（#1645）：用户问「是哪天的对话」「之前说的」「记录里有没有」「找之前的聊天/对话」「我们什么时候聊过」时，必须先调本工具且 type=conversation 搜历史对话，再按结果回答——先搜对话记录，搜不到再考虑图库(search_images)/文件等其他目标；禁止把历史短语当当前消息解读，禁止跳过对话搜索直接改调别的工具。命中多条时把各会话按日期列全（标题+日期）供用户辨认，不要只挑一条；最近几小时内的重复提问不算真目标，更早的原始对话也要报。用户问"找文件/搜记录/知识库里有没有"时也调本工具', 'params': {'type': 'str', 'pattern': 'str', 'path': 'str', 'file_type': 'str', 'limit': 'int'}},
     'search_content': {'function': search_content, 'description': '搜索文件内容', 'params': {'pattern': 'str', 'path': 'str', 'file_type': 'str'}, 'alias': True},
     'search_files': {'function': search_files, 'description': '搜索文件名', 'params': {'pattern': 'str', 'path': 'str'}, 'alias': True},
 
