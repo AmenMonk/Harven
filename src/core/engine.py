@@ -1841,16 +1841,28 @@ class ConversationEngine:
     # ★ #1316 指令式动作正则：「给它加标注」「帮我记下」「把它改成X」等「代词+动作」
     #   结构一律不判闲聊（宁漏勿杀：宁多走一轮 FC，绝不把操作当闲聊砍工具）
     _FC_SKIP_ACTION_RE = re.compile(r'(给它|帮我|把它|给我)[们个]?\s*(加|设|标|改|记|存|删|换|命名|备注)')
+    # ★ #1643（2026-12-03 结构性反转）检索动词正则：白名单命中后，句中只要含
+    #   检索/查询动词（找出/最早/最新/多少/哪些/记录/历史/翻…）就绝不判闲聊——
+    #   要查东西=要工具。历史前科：#1316 咖啡机、#1497 邮箱、19:31「管家最早的
+    #   对话是什么找出来」三连漏（打地鼠补词治不了本），现改为结构性拦截，
+    #   纯介绍句（「量子力学是什么」）无检索动词不受影响，快车道省时能力保住。
+    _FC_SKIP_QUERY_RE = re.compile(
+        r'(找出|找出来|找到|找找|查询|查查|检索|列出|列一下|列出|翻翻|翻一下'
+        r'|多少|哪些|哪条|哪天|哪年|几条|几个|几号|几点|最早|最晚|最新|最近一'
+        r'|记录|历史|清单|台账|条数|统计|汇总|明细|排名|对比一下)')
 
     def _fc_pure_chat_skip(self, text):
         """#885 纯聊天快车道判定：命中白名单/问候语且无操作动词 → 跳过FC首轮非流式。
-        ★ #1316：操作动作（词表/指令式正则）优先于白名单——先查动作再判闲聊。"""
+        ★ #1316：操作动作（词表/指令式正则）优先于白名单——先查动作再判闲聊。
+        ★ #1643：检索动词（_FC_SKIP_QUERY_RE）同样优先——句中含检索意图绝不判闲聊。"""
         t = (text or '').strip()
         if not t or len(t) > 120:
             return False
         if any(b in t for b in self._FC_SKIP_BLOCKERS):
             return False
         if self._FC_SKIP_ACTION_RE.search(t):
+            return False
+        if self._FC_SKIP_QUERY_RE.search(t):
             return False
         if self._FC_SKIP_GREET.match(t):
             return True
