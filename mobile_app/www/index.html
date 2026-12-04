@@ -35,6 +35,27 @@
     .err { color: #e5484d; font-size: 13px; min-height: 18px; margin-bottom: 8px; }
     /* ★ D1 2026-09-23 自动切换：探测中的状态行 */
     .probe { color: #3b82f6; font-size: 13px; min-height: 18px; margin-bottom: 8px; }
+    /* ★ v0.9 #1668 扫码填地址：地址框下的小按钮 + 全屏取景层 */
+    .btn-scan {
+      width: 100%; padding: 10px; font-size: 14px; font-weight: 600;
+      color: #3b82f6; background: #eef4ff; border: 1px solid #c7dbff;
+      border-radius: 12px; margin-bottom: 12px;
+    }
+    .scan-mask {
+      display: none; position: fixed; inset: 0; z-index: 99;
+      background: #000; align-items: center; justify-content: center;
+      flex-direction: column;
+    }
+    .scan-mask.on { display: flex; }
+    .scan-mask video { width: 100%; height: 100%; object-fit: cover; }
+    .scan-close {
+      position: absolute; top: 24px; right: 24px; width: auto; padding: 8px 18px;
+      background: rgba(255,255,255,.18); color: #fff; font-size: 14px;
+    }
+    .scan-hint {
+      position: absolute; bottom: 48px; left: 24px; right: 24px; text-align: center;
+      color: #fff; font-size: 14px; line-height: 1.6; text-shadow: 0 1px 4px rgba(0,0,0,.6);
+    }
   </style>
 </head>
 <body>
@@ -45,7 +66,13 @@
     <div class="probe" id="probe"></div>
     <div class="err" id="err"></div>
     <input id="addr" placeholder="电脑上显示的连接地址" autocapitalize="off" autocorrect="off" />
+    <button class="btn-scan" id="btnScan">📷 扫码填地址（对准电脑上的二维码）</button>
     <button id="go">进入哈文</button>
+    <div class="scan-mask" id="scanMask">
+      <video id="scanVideo" playsinline muted></video>
+      <button class="scan-close" id="scanClose">关闭</button>
+      <div class="scan-hint" id="scanHint">对准电脑上「手机连接」页的二维码，识别后自动填地址</div>
+    </div>
     <p class="tip">地址在哪看？打开电脑上的哈文 → 设置 →「手机连接」扫码或抄地址。<br />
     在家自动直连家里哈文；出门自动走云端中转（自建云端用户填自己的云端地址即可，同样自动换线）。<br />
     <b>第一次在家用：会要一次「远程密码」，就是你登录电脑哈文的那个密码</b>（默认 harven2026，改过就用改过的）。<br />
@@ -128,6 +155,66 @@
 
     function setStatus(t) { document.getElementById('probe').textContent = t }
     function setErr(t) { document.getElementById('err').textContent = t }
+
+    // ═══ ★ v0.9 #1668 扫码填地址：BarcodeDetector 逐帧识别，识别到自动填框 ═══
+    var _scanStream = null, _scanTimer = null
+    function stopScan() {
+      if (_scanTimer) { clearInterval(_scanTimer); _scanTimer = null }
+      if (_scanStream) { _scanStream.getTracks().forEach(function (t) { t.stop() }); _scanStream = null }
+      document.getElementById('scanMask').classList.remove('on')
+    }
+    function handleScanValue(raw) {
+      raw = (raw || '').trim()
+      if (!raw) return false
+      if (/[?&]code=/.test(raw)) {
+        try {
+          var u = new URL(raw)
+          var code = u.searchParams.get('code') || ''
+          var server = u.searchParams.get('server') || ''
+          if (code) localStorage.setItem(KEYCODE, code)
+          if (server) { localStorage.setItem(KEY, norm(server)); document.getElementById('addr').value = norm(server) }
+          else if (isHubAddr(raw)) { localStorage.setItem(KEY, norm(raw)); document.getElementById('addr').value = norm(raw) }
+          stopScan(); return true
+        } catch (e) { /* 非 URL，当地址走 */ }
+      }
+      document.getElementById('addr').value = norm(raw)
+      localStorage.setItem(KEY, norm(raw))
+      stopScan()
+      setErr('')
+      setStatus('地址已扫码填好，点「进入哈文」')
+      return true
+    }
+    function openScan() {
+      var mask = document.getElementById('scanMask')
+      var video = document.getElementById('scanVideo')
+      if (!window.BarcodeDetector) {
+        setErr('这台手机的浏览器层不支持自动识别二维码，请照着电脑上显示的地址手动填')
+        return
+      }
+      mask.classList.add('on')
+      var det
+      try { det = new window.BarcodeDetector({ formats: ['qr_code'] }) } catch (e) { det = new window.BarcodeDetector() }
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+        .then(function (stream) {
+          _scanStream = stream
+          video.srcObject = stream
+          return video.play()
+        })
+        .then(function () {
+          _scanTimer = setInterval(function () {
+            if (!_scanStream) return
+            det.detect(video).then(function (codes) {
+              if (codes && codes.length) handleScanValue(codes[0].rawValue)
+            }).catch(function () { /* 单帧失败忽略 */ })
+          }, 350)
+        })
+        .catch(function (e) {
+          stopScan()
+          setErr('打不开相机（' + (e && e.name ? e.name : '未知原因') + '）。请检查手机是否给哈文相机权限，或照着电脑上的地址手动填')
+        })
+    }
+    document.getElementById('btnScan').addEventListener('click', openScan)
+    document.getElementById('scanClose').addEventListener('click', stopScan)
 
     function autoRoute(u, code) {
       // ★ v0.4：存的若是官方云地址 → 不探测，直接按云端通道走
