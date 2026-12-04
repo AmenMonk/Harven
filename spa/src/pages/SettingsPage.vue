@@ -323,7 +323,7 @@
           <div class="home-qr-txt">
             <b>手机连上家里 WiFi，用相机扫这个码就能用</b>
             <span>扫不出码也可在手机浏览器直接输：<code>http://{{ clLanHint }}:7000</code></span>
-            <span>推荐装哈文手机 APP（可从哈文网站下载），连过一次自动记住，出门也能用</span>
+            <span>推荐装哈文手机 APP（可从哈文网站 <a href="https://harvenhub.com" target="_blank" rel="noopener" style="color:#3b82f6;text-decoration:underline">harvenhub.com</a> 下载），连过一次自动记住，出门也能用</span>
             <!-- ★ #1662/#1664/#1665：手机要的密码=电脑登录密码，当场看（👁）；改密收口到安全隐私（入口唯一） -->
             <span>🔑 手机登录要输的密码 = 电脑哈文的登录密码。当前密码：<b v-if="curPwdShown" style="color:#1d4ed8;user-select:all">{{ curPwd }}</b><span v-else>••••••</span>
               <a href="javascript:void(0)" style="color:#3b82f6;text-decoration:underline" @click="toggleCurPwd">{{ curPwdShown ? '隐藏' : '显示' }}</a></span>
