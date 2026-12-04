@@ -293,6 +293,15 @@
     <!-- ★ 2026-09-20 (#808) 用户反馈：入口散、小白不懂 → 改成向导式：先选场景（在家/出门），三步图文一看就懂 -->
     <section v-show="anchor === 'mobile'" class="sec-body">
       <!-- ★ #952 三块重排：🏠在家 / 🚄出门 / ▸高级折叠。浏览器「添加到主屏幕」老方案整段删除（有 APP 后冗余） -->
+      <!-- ★ #1664 新手顺序卡：从零到手机能用，按序一二三，小白不用猜 -->
+      <div class="mg-card" style="background:rgba(59,130,246,0.05);border:1px solid rgba(59,130,246,0.22)">
+        <div class="mg-head"><b>🆕 第一次弄？按顺序三步走</b><span class="mg-tag free">从零到手机能用 · 就三步</span></div>
+        <div style="font-size:12.5px;color:#475569;line-height:2">
+          <div><b style="color:#1d4ed8">第①步（电脑，就是本页）：</b>在家用 WiFi 的码已就绪（下面的码）；出门想连，点「一键连接新手机」</div>
+          <div><b style="color:#1d4ed8">第②步（手机）：</b>从哈文网站下载安装手机 APP（不装 APP 也能用：手机浏览器扫下面的码照样开）</div>
+          <div><b style="color:#1d4ed8">第③步（手机连一连）：</b><b>在家</b> → 手机相机扫「在家用」的码 → 输电脑的登录密码 → 完成；<b>出门</b> → 手机扫「配对码」区的大二维码 → 输密码+6位配对码 → 绑定，以后 4G/5G 也能连回家</div>
+        </div>
+      </div>
       <div class="mg-card">
         <div class="mg-head"><b>🏠 在家用</b><span class="mg-tag free">连家里 WiFi · 不费流量 · 全功能</span></div>
         <div class="home-qr-row">
@@ -301,8 +310,10 @@
             <b>手机连上家里 WiFi，用相机扫这个码就能用</b>
             <span>扫不出码也可在手机浏览器直接输：<code>http://{{ clLanHint }}:7000</code></span>
             <span>推荐装哈文手机 APP（可从哈文网站下载），连过一次自动记住，出门也能用</span>
-            <!-- ★ #1662 忘记密码自救：手机要的密码=电脑登录密码，忘了当场改（免旧密，仅本机可改） -->
-            <span>🔑 手机登录要输的密码 = 电脑哈文的登录密码。忘了？<a href="javascript:void(0)" style="color:#3b82f6;text-decoration:underline" @click="fpOpen = !fpOpen">点这里改个新密码（不用输旧的）</a></span>
+            <!-- ★ #1662/#1664：手机要的密码=电脑登录密码，当场看（👁）+忘了当场改（免旧密，仅本机） -->
+            <span>🔑 手机登录要输的密码 = 电脑哈文的登录密码。当前密码：<b v-if="curPwdShown" style="color:#1d4ed8;user-select:all">{{ curPwd }}</b><span v-else>••••••</span>
+              <a href="javascript:void(0)" style="color:#3b82f6;text-decoration:underline" @click="toggleCurPwd">{{ curPwdShown ? '隐藏' : '显示' }}</a>；
+              忘了？<a href="javascript:void(0)" style="color:#3b82f6;text-decoration:underline" @click="fpOpen = !fpOpen">点这里改个新密码（不用输旧的）</a></span>
             <div v-if="fpOpen" style="margin-top:8px;background:rgba(59,130,246,0.06);border:1px solid rgba(59,130,246,0.25);border-radius:8px;padding:10px 12px">
               <div style="font-size:12px;color:#475569;margin-bottom:6px">改完手机和电脑都要用新密码登录（至少 8 位）：</div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
@@ -642,6 +653,21 @@ const fpPwd2 = ref('')
 const fpBusy = ref(false)
 const fpMsg = ref('')
 const fpOk = ref(false)
+/* ★ #1664 当前密码显示/隐藏（real=1 只认本机；改密成功后清缓存，再点显示拉新密码） */
+const curPwd = ref('')
+const curPwdShown = ref(false)
+
+async function toggleCurPwd() {
+  if (!curPwdShown.value) {
+    try {
+      const r = await fetch('/api/auth/remote-password?real=1')
+      const j = await r.json()
+      if (!r.ok || !j.real) { fpOk.value = false; fpMsg.value = j.error || '读取密码失败：请在电脑本机操作'; fpOpen.value = true; return }
+      curPwd.value = j.real
+    } catch (e) { fpMsg.value = '读取密码失败'; fpOpen.value = true; return }
+  }
+  curPwdShown.value = !curPwdShown.value
+}
 
 async function fpReset() {
   fpMsg.value = ''; fpOk.value = false
@@ -654,6 +680,7 @@ async function fpReset() {
       fpOk.value = true
       fpMsg.value = '✅ 密码改好了！手机和电脑都用这个新密码登录'
       fpPwd.value = ''; fpPwd2.value = ''
+      curPwd.value = ''; curPwdShown.value = false  /* ★ #1664 缓存清掉，再点显示拉新密码 */
     } else {
       fpMsg.value = j.error || '改密失败'
     }

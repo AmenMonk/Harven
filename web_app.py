@@ -401,8 +401,11 @@ def remote_login():
 
 @app.route('/api/auth/remote-password', methods=['GET'])
 def get_remote_password_hint():
-    """返回远程密码的掩码版本（用于设置页显示）"""
+    """返回远程密码的掩码版本（用于设置页显示）
+    ★ #1664 安全收紧：real=1（看真密码）只允许本机回环调用——旧版局域网任何设备
+    都能拉走真密码，实锤漏洞。掩码版不受限。"""
     import yaml
+    from flask import request
     cfg_path = Path(__file__).parent / 'config.yaml'
     if not cfg_path.exists():
         return jsonify({'hidden': '****'})
@@ -410,8 +413,10 @@ def get_remote_password_hint():
     # ★ R1 2026-09-23 密码统一：远程密码即管理员密码，显示同一把锁
     from src.core.security_guard import get_admin_password
     pwd = get_admin_password()
-    from flask import request
     if request.args.get('real') == '1':
+        ip = request.remote_addr or ''
+        if ip not in ('127.0.0.1', '::1'):
+            return jsonify({'error': '查看密码请在电脑本机操作'}), 403
         return jsonify({'real': pwd, 'hidden': '*' * len(pwd)})
     return jsonify({'hidden': '*' * len(pwd)})
 
