@@ -75,6 +75,20 @@
       </div>
       <div v-if="pwdMsg" class="tip" :class="pwdOk ? 'ok' : 'bad'">{{ pwdMsg }}</div>
 
+      <!-- ★ #1665 忘记旧密码自救：本机免旧密直接设新密码（从手机与云端页收口到这里，改密入口全局唯一） -->
+      <div class="pwd-hint" style="margin-top:4px">💡 忘了旧密码？<a href="javascript:void(0)" style="color:#3b82f6;text-decoration:underline" @click="fpOpen = !fpOpen">点这里免旧密直接设新密码</a>（只在电脑本机可用，手机/其他设备调不了）</div>
+      <div v-if="fpOpen" class="row pwd-row" style="border:1px solid rgba(59,130,246,0.25);background:rgba(59,130,246,0.05);border-radius:10px">
+        <div class="row-main">
+          <span>不用输旧密码，直接设一个新的（至少 8 位）。改完手机和电脑都用新密码登录：</span>
+          <div class="pwd-fields">
+            <input class="key-input" type="password" v-model.trim="fpPwd" placeholder="新密码（至少8位）" autocomplete="new-password" />
+            <input class="key-input" type="password" v-model.trim="fpPwd2" placeholder="再输一遍新密码" autocomplete="new-password" @keyup.enter="fpReset" />
+          </div>
+          <div v-if="fpMsg" class="tip" :class="fpOk ? 'ok' : 'bad'">{{ fpMsg }}</div>
+        </div>
+        <BigButton :px="13" :loading="fpBusy" @click="fpReset">直接改</BigButton>
+      </div>
+
       <!-- ★ #1362（2026-11-02）密码恢复：安全问题 + 恢复盘 -->
       <div class="row pwd-row">
         <div class="row-main">
@@ -310,19 +324,10 @@
             <b>手机连上家里 WiFi，用相机扫这个码就能用</b>
             <span>扫不出码也可在手机浏览器直接输：<code>http://{{ clLanHint }}:7000</code></span>
             <span>推荐装哈文手机 APP（可从哈文网站下载），连过一次自动记住，出门也能用</span>
-            <!-- ★ #1662/#1664：手机要的密码=电脑登录密码，当场看（👁）+忘了当场改（免旧密，仅本机） -->
+            <!-- ★ #1662/#1664/#1665：手机要的密码=电脑登录密码，当场看（👁）；改密收口到安全隐私（入口唯一） -->
             <span>🔑 手机登录要输的密码 = 电脑哈文的登录密码。当前密码：<b v-if="curPwdShown" style="color:#1d4ed8;user-select:all">{{ curPwd }}</b><span v-else>••••••</span>
-              <a href="javascript:void(0)" style="color:#3b82f6;text-decoration:underline" @click="toggleCurPwd">{{ curPwdShown ? '隐藏' : '显示' }}</a>；
-              忘了？<a href="javascript:void(0)" style="color:#3b82f6;text-decoration:underline" @click="fpOpen = !fpOpen">点这里改个新密码（不用输旧的）</a></span>
-            <div v-if="fpOpen" style="margin-top:8px;background:rgba(59,130,246,0.06);border:1px solid rgba(59,130,246,0.25);border-radius:8px;padding:10px 12px">
-              <div style="font-size:12px;color:#475569;margin-bottom:6px">改完手机和电脑都要用新密码登录（至少 8 位）：</div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-                <input class="key-input" type="password" v-model.trim="fpPwd" placeholder="新密码（至少8位）" style="width:180px" />
-                <input class="key-input" type="password" v-model.trim="fpPwd2" placeholder="再输一遍新密码" style="width:180px" @keyup.enter="fpReset" />
-                <BigButton :px="13" :loading="fpBusy" @click="fpReset">改密码</BigButton>
-              </div>
-              <div v-if="fpMsg" class="tip" :class="fpOk ? 'ok' : 'bad'">{{ fpMsg }}</div>
-            </div>
+              <a href="javascript:void(0)" style="color:#3b82f6;text-decoration:underline" @click="toggleCurPwd">{{ curPwdShown ? '隐藏' : '显示' }}</a></span>
+            <span>忘了密码？去 <a href="javascript:void(0)" style="color:#3b82f6;text-decoration:underline" @click="anchor = 'security'">安全隐私 → 修改管理员密码</a> 改新密码（忘了旧密码也能改，本机可免旧密）</span>
           </div>
         </div>
       </div>
