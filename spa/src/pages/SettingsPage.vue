@@ -314,8 +314,9 @@
           <div style="background:rgba(255,193,7,0.12);border-radius:6px;padding:6px 10px;margin-bottom:6px"><b style="color:#b45309">⚠️ 开工前先确认：</b>手机和这台电脑，连的是<b>同一个 WiFi</b>（都是家里路由器发出来的那个名字）。名字不一样就连不上。</div>
           <div><b style="color:#1d4ed8">第①步（电脑）：</b>这台电脑已经准备好了。下面的黑白方块图（二维码）就是「家门钥匙」，不用动它，一直都在</div>
           <div><b style="color:#1d4ed8">第②步（手机装 APP）：</b>手机浏览器打开 <a href="https://harvenhub.com" target="_blank" rel="noopener" style="color:#3b82f6;text-decoration:underline">harvenhub.com</a> → 下载哈文手机 APP → 装上。<b>推荐装</b>：装过一次自动记住，以后随手就能连。嫌麻烦不装也行，用手机相机扫码一样能用</div>
-          <div><b style="color:#1d4ed8">第③步（手机连一连）：</b>打开<b>手机浏览器的扫一扫</b>（或用相机扫，弹出链接点一下）→ 对准下面的黑白方块图 → 打开后照页面提示输<b>电脑的登录密码</b>（就是下面 🔑 那行，点「显示」能看）→ 看到哈文界面 = 成功！<br>
-            <span style="color:#1d4ed8"><b>📱 装了 APP 的：</b></span><span>打开 APP 填一次同一个地址（照下面那行字输）→ 自动记住，以后不用再填；出门在外打开 APP 会自动带你到「哈文远程」页 → 输密码 + 6 位配对码绑定一次，以后 4G/5G 自动连回家</span></div>
+          <div><b style="color:#1d4ed8">第③步（手机连一连）：</b>对准下面的黑白方块图<b>扫一下</b> → 打开后照页面提示输<b>电脑的登录密码</b>（就是下面 🔑 那行，点「显示」能看）→ 看到哈文界面 = 成功！<br>
+            <span style="color:#1d4ed8">怎么扫都行：</span>手机浏览器的扫一扫 / 相机扫（弹出链接点一下）/ 装了 APP 的在 APP 里点「扫一扫」，地址自动填好；万一扫不出来，照下面那行字手动输也行<br>
+            <span style="color:#1d4ed8"><b>📱 装了 APP 的：</b></span><span>地址填一次就自动记住，以后不用再填；出门在外打开 APP 会自动带你到「哈文远程」页 → 输密码 + 6 位配对码绑定一次，以后 4G/5G 自动连回家</span></div>
           <div style="margin-top:6px"><b style="color:#1d4ed8">🚄 出门也想用？（4G/5G）：</b>在家先做两件事——电脑点下面的<b>「一键连接新手机」</b>出一个新二维码 → 手机相机扫它 → 输密码 + 6 位配对码 → 绑定一次。以后人在外面，手机也能连回家里这台哈文</div>
         </div>
       </div>
