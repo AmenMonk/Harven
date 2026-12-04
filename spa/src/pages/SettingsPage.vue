@@ -301,6 +301,17 @@
             <b>手机连上家里 WiFi，用相机扫这个码就能用</b>
             <span>扫不出码也可在手机浏览器直接输：<code>http://{{ clLanHint }}:7000</code></span>
             <span>推荐装哈文手机 APP（可从哈文网站下载），连过一次自动记住，出门也能用</span>
+            <!-- ★ #1662 忘记密码自救：手机要的密码=电脑登录密码，忘了当场改（免旧密，仅本机可改） -->
+            <span>🔑 手机登录要输的密码 = 电脑哈文的登录密码。忘了？<a href="javascript:void(0)" style="color:#3b82f6;text-decoration:underline" @click="fpOpen = !fpOpen">点这里改个新密码（不用输旧的）</a></span>
+            <div v-if="fpOpen" style="margin-top:8px;background:rgba(59,130,246,0.06);border:1px solid rgba(59,130,246,0.25);border-radius:8px;padding:10px 12px">
+              <div style="font-size:12px;color:#475569;margin-bottom:6px">改完手机和电脑都要用新密码登录（至少 8 位）：</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                <input class="key-input" type="password" v-model.trim="fpPwd" placeholder="新密码（至少8位）" style="width:180px" />
+                <input class="key-input" type="password" v-model.trim="fpPwd2" placeholder="再输一遍新密码" style="width:180px" @keyup.enter="fpReset" />
+                <BigButton :px="13" :loading="fpBusy" @click="fpReset">改密码</BigButton>
+              </div>
+              <div v-if="fpMsg" class="tip" :class="fpOk ? 'ok' : 'bad'">{{ fpMsg }}</div>
+            </div>
           </div>
         </div>
       </div>
@@ -624,6 +635,34 @@ const qrBox = ref(null)
 const lanQrBox = ref(null)
 const advOpen = ref(false)   /* ★ #952 高级折叠 */
 const clLanHint = ref('家里电脑的IP')
+/* ★ #1662 忘记密码自救：本机免旧密改新密码（接口只收 127.0.0.1） */
+const fpOpen = ref(false)
+const fpPwd = ref('')
+const fpPwd2 = ref('')
+const fpBusy = ref(false)
+const fpMsg = ref('')
+const fpOk = ref(false)
+
+async function fpReset() {
+  fpMsg.value = ''; fpOk.value = false
+  if (!fpPwd.value || fpPwd.value.length < 8) { fpMsg.value = '新密码至少 8 位'; return }
+  if (fpPwd.value !== fpPwd2.value) { fpMsg.value = '两次输入的新密码不一样'; return }
+  fpBusy.value = true
+  try {
+    const j = await postJSON('/api/auth/remote-password/reset', { password: fpPwd.value })
+    if (j.success) {
+      fpOk.value = true
+      fpMsg.value = '✅ 密码改好了！手机和电脑都用这个新密码登录'
+      fpPwd.value = ''; fpPwd2.value = ''
+    } else {
+      fpMsg.value = j.error || '改密失败'
+    }
+  } catch (e) {
+    fpMsg.value = '改密失败：' + (e && e.message ? e.message : e)
+  } finally {
+    fpBusy.value = false
+  }
+}
 /* ★ #951 中转服务器可配置 */
 const clServerEdit = ref(false)
 const clServerUrl = ref('')

@@ -441,6 +441,26 @@ def update_remote_password():
         return jsonify({'success': False, 'error': ('旧密码错误' if '旧密码' in err or '不对' in err else err)}), code
     return jsonify({'success': True})
 
+
+@app.route('/api/auth/remote-password/reset', methods=['POST'])
+def reset_remote_password_local():
+    """★ #1662 忘记密码自救：本机免旧密码直接改新密码。
+
+    收紧边界：只允许本机回环调用（设置页就是电脑本机打开的，坐在电脑前的
+    人本来就有物理控制权）；局域网其他设备/公网一律 403 拒绝。"""
+    ip = request.remote_addr or ''
+    if ip not in ('127.0.0.1', '::1'):
+        return jsonify({'success': False, 'error': '改密码请到电脑本机的哈文设置页操作'}), 403
+    data = request.get_json(silent=True) or {}
+    new_pwd = data.get('password', '').strip()
+    if not new_pwd or len(new_pwd) < 8:
+        return jsonify({'success': False, 'error': '新密码至少8位'}), 400
+    from src.core.security_guard import reset_admin_password
+    result = reset_admin_password(new_pwd)
+    if not result.get('success'):
+        return jsonify({'success': False, 'error': result.get('error', '改密失败')}), 400
+    return jsonify({'success': True})
+
 @app.before_request
 def check_visitor_access():
     """
@@ -1161,12 +1181,15 @@ except Exception as e:
 
 @app.route('/health')
 def health_check():
-    """Docker 健康检查端点"""
-    return jsonify({
+    """Docker 健康检查端点（★ #1661 加 CORS 头：手机 APP 壳探测 /health 需跨域读状态+JSON，
+    旧版 no-cors 拿不到状态码，连错设备（如路由器 403）被误判为在线）"""
+    resp = jsonify({
         'status': 'ok',
         'version': APP_VERSION,
         'timestamp': datetime.now().isoformat()
     })
+    resp.headers['Access-Control-Allow-Origin'] = '*'
+    return resp
 
 # ==================== Workflow Editor ====================
 

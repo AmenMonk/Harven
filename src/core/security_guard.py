@@ -202,6 +202,35 @@ def change_admin_password(old_password, new_password):
     return {'success': True, 'error': ''}
 
 
+def reset_admin_password(new_password):
+    """★ #1662 忘记密码自救：免旧密码直接设置新密码（同步写三处，改完全系统生效）
+
+    安全边界：调用方必须自行收紧——web_app 的重置接口只允许本机回环调用
+    （能坐在电脑前操作的人本来就有物理控制权），局域网其他设备/公网一律拒。
+
+    Returns:
+        dict: {success: bool, error: str}
+    """
+    if not new_password or len(new_password) < 6:
+        return {'success': False, 'error': '新密码至少 6 位'}
+    if get_admin_password() == new_password:
+        return {'success': False, 'error': '新密码不能和旧密码一样'}
+    import yaml
+    cfg_path = os.path.join(os.path.dirname(__file__), '..', '..', 'config.yaml')
+    with open(cfg_path, 'r', encoding='utf-8') as f:
+        cfg = yaml.safe_load(f) or {}
+    # 铁律 4：yaml.dump 必须传 dict()
+    sec = cfg.get('security') if isinstance(cfg.get('security'), dict) else {}
+    sec['admin_password'] = new_password
+    sec['remote_password'] = new_password  # ★ R1 密码统一：全系统一把锁
+    cfg['security'] = sec
+    cfg['admin_password'] = new_password  # 兼容旧读取路径
+    with open(cfg_path, 'w', encoding='utf-8') as f:
+        yaml.dump(dict(cfg), f, allow_unicode=True, default_flow_style=False)
+    log_operation('security', 'reset_admin_password', 'OK(本机免旧密)')
+    return {'success': True, 'error': ''}
+
+
 def enable_full_access(password, duration=0):
     """开启全权模式
 

@@ -138,8 +138,25 @@
       // 2.5 秒探测：能连上 = 在家，直连；连不上 = 出门，走云端
       var done = false
       var timer = setTimeout(function () { if (!done) { done = true; toCloud(code, u) } }, 2500)
-      fetch(origin + '/health', { mode: 'no-cors', cache: 'no-store' })
-        .then(function () { if (!done) { done = true; clearTimeout(timer); go(u) } })
+      /* ★ v0.9 2026-12-04 实锤修复：旧版 no-cors 只要收到回包（哪怕是路由器/别的设备的 403）
+         就当「哈文在线」直接跳 → 一头撞进 403 空白页，返回手势弹回壳页再试再弹 = 卡死观感。
+         现在改 cors 模式（服务器 /health 已带跨域头）读状态码+校验 JSON：连错设备当场报错说人话 */
+      fetch(origin + '/health', { cache: 'no-store' })
+        .then(function (r) {
+          if (done) return
+          if (!r.ok) {
+            done = true; clearTimeout(timer)
+            setErr('这个地址不是哈文（它回了 ' + r.status + '）。请对照电脑端「设置 → 手机连接」显示的地址重新填')
+            return
+          }
+          return r.json().then(function (j) {
+            if (done) return
+            if (j && j.status === 'ok') { done = true; clearTimeout(timer); go(u) }
+            else { done = true; clearTimeout(timer); setErr('这个地址不是哈文，请对照电脑端「设置 → 手机连接」显示的地址重新填') }
+          }).catch(function () {
+            if (!done) { done = true; clearTimeout(timer); setErr('这个地址不是哈文，请对照电脑端「设置 → 手机连接」显示的地址重新填') }
+          })
+        })
         .catch(function () { if (!done) { done = true; clearTimeout(timer); toCloud(code, u) } })
     }
     function toCloud(code, home) {
