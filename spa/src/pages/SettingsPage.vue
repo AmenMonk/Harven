@@ -307,13 +307,15 @@
     <!-- ★ 2026-09-20 (#808) 用户反馈：入口散、小白不懂 → 改成向导式：先选场景（在家/出门），三步图文一看就懂 -->
     <section v-show="anchor === 'mobile'" class="sec-body">
       <!-- ★ #952 三块重排：🏠在家 / 🚄出门 / ▸高级折叠。浏览器「添加到主屏幕」老方案整段删除（有 APP 后冗余） -->
-      <!-- ★ #1664 新手顺序卡：从零到手机能用，按序一二三，小白不用猜 -->
+      <!-- ★ #1667 新手顺序卡重写：小白版——补前提（同一WiFi）、讲清扫码后发生什么、密码在哪看 -->
       <div class="mg-card" style="background:rgba(59,130,246,0.05);border:1px solid rgba(59,130,246,0.22)">
-        <div class="mg-head"><b>🆕 第一次弄？按顺序三步走</b><span class="mg-tag free">从零到手机能用 · 就三步</span></div>
+        <div class="mg-head"><b>🆕 第一次用手机连哈文？照着做就行</b><span class="mg-tag free">在家用 · 就三步</span></div>
         <div style="font-size:12.5px;color:#475569;line-height:2">
-          <div><b style="color:#1d4ed8">第①步（电脑，就是本页）：</b>在家用 WiFi 的码已就绪（下面的码）；出门想连，点「一键连接新手机」</div>
-          <div><b style="color:#1d4ed8">第②步（手机）：</b>从哈文网站下载安装手机 APP（不装 APP 也能用：手机浏览器扫下面的码照样开）</div>
-          <div><b style="color:#1d4ed8">第③步（手机连一连）：</b><b>在家</b> → 手机相机扫「在家用」的码 → 输电脑的登录密码 → 完成；<b>出门</b> → 手机扫「配对码」区的大二维码 → 输密码+6位配对码 → 绑定，以后 4G/5G 也能连回家</div>
+          <div style="background:rgba(255,193,7,0.12);border-radius:6px;padding:6px 10px;margin-bottom:6px"><b style="color:#b45309">⚠️ 开工前先确认：</b>手机和这台电脑，连的是<b>同一个 WiFi</b>（都是家里路由器发出来的那个名字）。名字不一样就连不上。</div>
+          <div><b style="color:#1d4ed8">第①步（电脑）：</b>这台电脑已经准备好了。下面的黑白方块图（二维码）就是「家门钥匙」，不用动它，一直都在</div>
+          <div><b style="color:#1d4ed8">第②步（手机装 APP）：</b>手机浏览器打开 <a href="https://harvenhub.com" target="_blank" rel="noopener" style="color:#3b82f6;text-decoration:underline">harvenhub.com</a> → 下载哈文手机 APP → 装上。<b>推荐装</b>：装过一次自动记住，以后随手就能连。嫌麻烦不装也行，用手机相机扫码一样能用</div>
+          <div><b style="color:#1d4ed8">第③步（手机进门）：</b>打开手机相机，对准下面的黑白方块图 → 屏幕弹出「哈文」点一下 → 输入<b>电脑的登录密码</b>（就是下面 🔑 那行的密码，点「显示」能看）→ 手机上出现和电脑一样的哈文界面 = <b>成功！</b></div>
+          <div style="margin-top:6px"><b style="color:#1d4ed8">🚄 出门也想用？（4G/5G）：</b>在家先做两件事——电脑点下面的<b>「一键连接新手机」</b>出一个新二维码 → 手机相机扫它 → 输密码 + 6 位配对码 → 绑定一次。以后人在外面，手机也能连回家里这台哈文</div>
         </div>
       </div>
       <div class="mg-card">
