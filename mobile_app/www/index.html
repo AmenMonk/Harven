@@ -80,6 +80,7 @@
     <b>页面卡住/报错？用手机的返回手势回到本页，会自动重新连线</b>（不用重装）。<br />
     长按上面鸭子图标 3 秒可重新填写地址。</p>
   </div>
+  <script src="jsQR.js"></script><!-- ★ v0.9 #1690 纯 JS 二维码识别引擎（MIT），兜底安卓 WebView 里不存在 BarcodeDetector 的机器 -->
   <script>
     // ═══ ★ D1 2026-09-23 自动切换（家里直连 / 出门走云端） ═══
     // ★ v0.7 2026-10-03 统一轻页（老谭拍板方案 B）：在家出门同一个界面
@@ -187,13 +188,35 @@
     function openScan() {
       var mask = document.getElementById('scanMask')
       var video = document.getElementById('scanVideo')
-      if (!window.BarcodeDetector) {
-        setErr('这台手机的浏览器层不支持自动识别二维码，请照着电脑上显示的地址手动填')
+      // ★ v0.9 #1690 双引擎：有 BarcodeDetector 用它（快），没有走 jsQR（国产安卓 WebView 兜底）
+      var useNative = !!window.BarcodeDetector
+      var useJsQR = !!window.jsQR
+      if (!useNative && !useJsQR) {
+        setErr('扫码组件没加载出来，请照着电脑上显示的地址手动填')
         return
       }
       mask.classList.add('on')
-      var det
-      try { det = new window.BarcodeDetector({ formats: ['qr_code'] }) } catch (e) { det = new window.BarcodeDetector() }
+      var det = null
+      if (useNative) {
+        try { det = new window.BarcodeDetector({ formats: ['qr_code'] }) } catch (e) { det = new window.BarcodeDetector() }
+      }
+      var _cv = null, _cx = null
+      function jsQRTick() {
+        // 纯 JS 逐帧解码：video → canvas → ImageData → jsQR
+        if (!_scanStream || !video.videoWidth) return
+        if (!_cv) {
+          _cv = document.createElement('canvas')
+          _cx = _cv.getContext('2d', { willReadFrequently: true })
+        }
+        try {
+          var w = Math.min(video.videoWidth, 640), h = Math.round(w * video.videoHeight / video.videoWidth)
+          _cv.width = w; _cv.height = h
+          _cx.drawImage(video, 0, 0, w, h)
+          var img = _cx.getImageData(0, 0, w, h)
+          var code = window.jsQR(img.data, w, h, { inversionAttempts: 'dontInvert' })
+          if (code && code.data) handleScanValue(code.data)
+        } catch (e) { /* 单帧失败忽略 */ }
+      }
       navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
         .then(function (stream) {
           _scanStream = stream
@@ -203,9 +226,13 @@
         .then(function () {
           _scanTimer = setInterval(function () {
             if (!_scanStream) return
-            det.detect(video).then(function (codes) {
-              if (codes && codes.length) handleScanValue(codes[0].rawValue)
-            }).catch(function () { /* 单帧失败忽略 */ })
+            if (det) {
+              det.detect(video).then(function (codes) {
+                if (codes && codes.length) handleScanValue(codes[0].rawValue)
+              }).catch(function () { /* 单帧失败忽略 */ })
+            } else {
+              jsQRTick()
+            }
           }, 350)
         })
         .catch(function (e) {
