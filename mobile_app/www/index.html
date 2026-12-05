@@ -188,7 +188,9 @@
     function openScan() {
       var mask = document.getElementById('scanMask')
       var video = document.getElementById('scanVideo')
-      // ★ v0.9 #1690 双引擎：有 BarcodeDetector 用它（快），没有走 jsQR（国产安卓 WebView 兜底）
+      var hint = document.getElementById('scanHint')
+      // ★ v0.10 #1691 双引擎「并行跑」：原生 BarcodeDetector 可能是假可用（暴露但底层模块缺失，
+      //   detect 永远返回空），所以 jsQR 每帧都跑，原生有也一起跑，谁先认出算谁
       var useNative = !!window.BarcodeDetector
       var useJsQR = !!window.jsQR
       if (!useNative && !useJsQR) {
@@ -196,27 +198,53 @@
         return
       }
       mask.classList.add('on')
+      hint.textContent = '对准电脑上「手机连接」页的二维码，拿稳别抖，识别后自动填地址'
       var det = null
       if (useNative) {
         try { det = new window.BarcodeDetector({ formats: ['qr_code'] }) } catch (e) { det = new window.BarcodeDetector() }
       }
-      var _cv = null, _cx = null
+      var _cv = null, _cx = null, _tickN = 0
+      // 中央裁切：二维码常占画面中部，裁出中央 65% 区域保原分辨率，拍屏幕摩尔纹时比缩帧更容易认
+      function decodeRegion(sx, sy, sw, sh, dw) {
+        var h = Math.round(dw * sh / sw)
+        _cv.width = dw; _cv.height = h
+        _cx.drawImage(video, sx, sy, sw, sh, 0, 0, dw, h)
+        var img = _cx.getImageData(0, 0, dw, h)
+        return window.jsQR(img.data, dw, h, { inversionAttempts: 'attemptBoth' })
+      }
       function jsQRTick() {
-        // 纯 JS 逐帧解码：video → canvas → ImageData → jsQR
         if (!_scanStream || !video.videoWidth) return
         if (!_cv) {
           _cv = document.createElement('canvas')
           _cx = _cv.getContext('2d', { willReadFrequently: true })
         }
         try {
-          var w = Math.min(video.videoWidth, 640), h = Math.round(w * video.videoHeight / video.videoWidth)
-          _cv.width = w; _cv.height = h
-          _cx.drawImage(video, 0, 0, w, h)
-          var img = _cx.getImageData(0, 0, w, h)
-          var code = window.jsQR(img.data, w, h, { inversionAttempts: 'dontInvert' })
+          // 路1：全帧缩到 960 宽
+          var vw = video.videoWidth, vh = video.videoHeight
+          var w = Math.min(vw, 960)
+          var code = decodeRegion(0, 0, vw, vh, w)
+          // 路2：隔帧再试中央裁切原分辨率（拍屏幕更稳）
+          if (!code && (_tickN % 2 === 1)) {
+            var cw = Math.round(vw * 0.65), ch = Math.round(vh * 0.65)
+            code = decodeRegion(Math.round((vw - cw) / 2), Math.round((vh - ch) / 2), cw, ch, cw)
+          }
+          _tickN++
           if (code && code.data) handleScanValue(code.data)
         } catch (e) { /* 单帧失败忽略 */ }
       }
+      // 提示轮换：8 秒还没认出，给拍屏幕的实操建议
+      var _hintN = 0
+      var _hintTimer = setInterval(function () {
+        if (!_scanStream) { clearInterval(_hintTimer); return }
+        _hintN++
+        var tips = [
+          '对准电脑上「手机连接」页的二维码，拿稳别抖，识别后自动填地址',
+          '还没认出？手机离屏幕 15~30 厘米，拿稳 2 秒别动',
+          '屏幕反光试试侧一点角度；还不行就照电脑上那行地址手动填',
+        ]
+        hint.textContent = tips[Math.min(_hintN, tips.length - 1)]
+        if (_hintN >= 3) clearInterval(_hintTimer)
+      }, 8000)
       navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
         .then(function (stream) {
           _scanStream = stream
@@ -226,12 +254,11 @@
         .then(function () {
           _scanTimer = setInterval(function () {
             if (!_scanStream) return
+            if (useJsQR) jsQRTick()
             if (det) {
               det.detect(video).then(function (codes) {
                 if (codes && codes.length) handleScanValue(codes[0].rawValue)
               }).catch(function () { /* 单帧失败忽略 */ })
-            } else {
-              jsQRTick()
             }
           }, 350)
         })
