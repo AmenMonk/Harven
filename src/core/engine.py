@@ -389,11 +389,18 @@ class ConversationEngine:
         except Exception:
             return None
 
+    # ★ 2026-12-06 #1594: SearXNG 故障冷却 — 连接失败后 10 分钟内不再尝试，
+    #   防止配置了不存在的 SearXNG 时每条联网消息白等连接超时（实锤每次 ~4 秒）
+    _SEARX_COOLDOWN_UNTIL = 0.0
+
     def _searxng_search(self, query, max_results=5):
         """★ 2026-07-06: SearXNG聚合搜索（用户自建，返回结构化JSON）"""
         searxng_url = self._get_searxng_url()
         if not searxng_url:
             return None  # 没配置SearXNG，返回None让调用方回退Bing
+        import time
+        if time.time() < ConversationEngine._SEARX_COOLDOWN_UNTIL:
+            return None  # 冷却期内（上次失败过），直接回退Bing
 
         import requests
         from urllib.parse import quote_plus
@@ -421,7 +428,13 @@ class ConversationEngine:
             return results if results else []
 
         except requests.exceptions.Timeout:
-            logger.warning("[Search] SearXNG 搜索超时，回退Bing")
+            logger.warning("[Search] SearXNG 搜索超时，回退Bing（10分钟冷却）")
+            ConversationEngine._SEARX_COOLDOWN_UNTIL = time.time() + 600
+            return None
+        except requests.exceptions.ConnectionError:
+            # ★ 2026-12-06 #1594: 连接拒绝（服务没跑）→ 冷却，不再每条消息白等
+            logger.warning("[Search] SearXNG 无法连接，回退Bing（10分钟内不再尝试）")
+            ConversationEngine._SEARX_COOLDOWN_UNTIL = time.time() + 600
             return None
         except Exception as e:
             logger.error(f"[Search] SearXNG 搜索失败，回退Bing: {e}")
