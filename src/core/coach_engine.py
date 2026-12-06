@@ -98,6 +98,10 @@ def observe_fitness_log():
 # ════════════════ 冰箱 ════════════════
 def observe_fridge_stock_1():
     rows = _rows('fridge_stock_1')
+    # ★ #1593（2026-12-06）状态过滤（#1381 同款收尾）：#1381 只治了 butler_agenda 议程线和
+    #   fridge_hub.expiry_digest 聊天注入线，管家观察器这条漏了——「吃完了」的行到期日还在，
+    #   被当成已过期天天催（桃子/干红/酱牛肉/卤肉 4 项已清还弹实锤）。与两条线对齐：只看「在存」。
+    rows = [r for r in rows if str(r.get('状态') or '').strip() in ('', '在存')]
     today = datetime.now().date()
     expiring, expired, names = [], [], []
     for r in rows:
