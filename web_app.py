@@ -2694,14 +2694,26 @@ def chat_read_file():
 #   引擎端 get_preference('query_mode') 兜底链路（手机拍照等不带 mode 的请求）保持一致
 @app.route('/api/prefs', methods=['GET', 'POST'])
 def api_prefs():
-    from src.models.database import get_preference, set_preference
+    from src.models.database import get_preference, set_preference, delete_preference
     if request.method == 'GET':
-        return jsonify({'success': True, 'query_mode': get_preference('query_mode', '') or ''})
+        # ★ #1592：附带 auto 判定（按当前模型本地/外脑），前端清污染后用它恢复真实值
+        _auto = 'direct'
+        try:
+            from src.core.multi_model_manager import get_multi_model_manager, is_local_model
+            _cur = getattr(get_multi_model_manager(), 'current_model', '') or ''
+            _auto = 'kb_only' if is_local_model(_cur) else 'direct'
+        except Exception:
+            pass
+        return jsonify({'success': True, 'query_mode': get_preference('query_mode', '') or '', 'auto': _auto})
     d = request.get_json(silent=True) or {}
     qm = str(d.get('query_mode', '')).strip()
     if qm in ('direct', 'kb_only'):
         set_preference('query_mode', qm)
         logger.info(f"[Prefs] 查询模式偏好已存: {qm}")
+    elif qm == 'clear':
+        # ★ #1592 协作开关污染清账：删偏好行 → 引擎回退按当前模型自动判定
+        delete_preference('query_mode')
+        logger.info("[Prefs] 查询模式偏好已清除（回退按当前模型自动判定）")
     return jsonify({'success': True, 'query_mode': get_preference('query_mode', '') or ''})
 
 

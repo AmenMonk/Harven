@@ -662,6 +662,15 @@ def set_preference(key, value):
     conn.close()
 
 
+def delete_preference(key):
+    """★ #1592 删除用户偏好（清污染用：删掉后引擎按当前模型自动判定）"""
+    db_path = os.path.normpath(DEFAULT_DB_PATH)
+    conn = get_connection(db_path)
+    conn.execute("DELETE FROM user_preferences WHERE key = ?", (key,))
+    conn.commit()
+    conn.close()
+
+
 def get_conversation_message_count(conv_id):
     """获取对话消息数量"""
     db_path = os.path.normpath(DEFAULT_DB_PATH)

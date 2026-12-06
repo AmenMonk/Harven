@@ -962,8 +962,15 @@ class ConversationEngine:
             # ★ 2026-09-16: 快车道只匹配用户原话（剥离助手小窗拼进的位置前缀/背景补充，
             #   防上下文里的"目录/应用"等词跟用户原话拼出误触发 → 实测实锤bug）
             _route_msg = self._strip_assist_context(user_message)
+            # ★ #1592（2026-12-06）重试升级：同题重问/追问不满 → 跳过快车道，
+            #   按当前模式交本地/外脑模型正常回答（答非所问逃生门，用户拍板 B 档）
+            _fastlane_skip = self._is_fastlane_retry(_route_msg)
+            if _fastlane_skip:
+                logger.info(f"[Engine] 重试升级：跳过快车道交模型回答: {_route_msg[:40]}")
             # ★ 2026-09-15: 快车道只产出最终文本（内部无流式token），先收集再注入来源标识
-            fc_events = list(self._try_smart_route(_route_msg, stream))
+            # ★ #1592: 传入当前查询模式 —— direct 模式下快车道降级为仅本地操作/本地数据分支
+            fc_events = list() if _fastlane_skip else list(
+                self._try_smart_route(_route_msg, stream, query_mode=self._query_mode))
             if fc_events:
                 # ★ A批A7: token账本 — B方案命中（关键词快车道，零token）
                 try:
@@ -7141,8 +7148,66 @@ with open(os.path.join('skills', 'my_skill.md'), 'w', encoding='utf-8') as f:
         except Exception:
             return None
 
-    def _try_smart_route(self, user_message: str, stream: bool = True):
-        """★ 2026-08-13: 智能关键词组合路由 — 不漏词，不依赖FC"""
+    # ── ★ #1592（2026-12-06）重试升级机制 ──
+    # 病根（用户实测实锤）：快车道把「什么时间下雪」劫持成报当前时间，用户重问一遍还是被劫持。
+    # 修法：最近快车道命中史（模块级跨请求，10 分钟 TTL）+ 追问标记词。
+    #   同题重问 / 追问不满 → 本次跳过快车道，按当前模式交给本地/外脑模型正常回答（逃生门）。
+    _FASTLANE_RECENT = []      # [{'text': 原话, 'ts': 时间戳}]，最多保留 8 条
+    _FASTLANE_TTL = 600        # 命中史有效期（秒）
+
+    @staticmethod
+    def _norm_retry_text(s):
+        """重试比对用归一化：去标点/空白/语气助词，只留实词"""
+        import re as _re
+        return _re.sub(r'[\s，。？！?!,.\'"「」『』（）()：:；;、~～…·的了吗呢吧啊呀嗯哦哈]', '', (s or '').lower())
+
+    @classmethod
+    def _record_fastlane_hit(cls, text):
+        """快车道命中后记录原话（供下一次同题/追问识别为重试）"""
+        try:
+            import time as _time
+            now = _time.time()
+            cls._FASTLANE_RECENT[:] = [h for h in cls._FASTLANE_RECENT if now - h['ts'] < cls._FASTLANE_TTL]
+            cls._FASTLANE_RECENT.append({'text': text or '', 'ts': now})
+            if len(cls._FASTLANE_RECENT) > 8:
+                del cls._FASTLANE_RECENT[:len(cls._FASTLANE_RECENT) - 8]
+        except Exception:
+            pass
+
+    @classmethod
+    def _is_fastlane_retry(cls, user_message):
+        """判定本次消息是不是「对上次快车道回答的重问/追问」：
+        是 → 跳过快车道，交给模型正常路由（答非所问逃生门）"""
+        msg = (user_message or '').strip()
+        if not msg:
+            return False
+        # 门1：追问/不满标记——对上一次回答表示不对、要求重新回答
+        _RETRY_MARKERS = ('不对', '不是这个', '不是啊', '不是的', '不是啦', '我问的是', '我想问的是',
+                          '答非所问', '答错了', '理解错', '听不懂人话', '重新答', '重新回答',
+                          '再答一遍', '再问一遍', '胡说', '瞎说', '瞎答', '乱答', '你答的什么')
+        if any(k in msg for k in _RETRY_MARKERS):
+            return True
+        # 门2：同题重问——与最近快车道命中归一化后相同或互含（如「什么时间下雪」→「什么时间下雪？」）
+        import time as _time
+        now = _time.time()
+        cls._FASTLANE_RECENT[:] = [h for h in cls._FASTLANE_RECENT if now - h['ts'] < cls._FASTLANE_TTL]
+        if cls._FASTLANE_RECENT:
+            nm = cls._norm_retry_text(msg)
+            if nm and len(nm) >= 3:   # 太短（"嗯""哦"）不判重问
+                for h in cls._FASTLANE_RECENT:
+                    nh = cls._norm_retry_text(h['text'])
+                    if nh and (nm == nh or nm in nh or nh in nm):
+                        logger.info(f"[Engine] 重试升级：同题重问命中快车道史（{h['text'][:24]}），交模型回答")
+                        return True
+        return False
+
+    # ★ #1592 首次命中附提示：信息直答类（时间/装没装）尾部追加，操作类不追加
+    _FASTLANE_HINT = "\n\n💡 如果这不是你想问的，把问题再说一遍，我会交给 AI 认真回答。"
+
+    def _try_smart_route(self, user_message: str, stream: bool = True, query_mode: str = None):
+        """★ 2026-08-13: 智能关键词组合路由 — 不漏词，不依赖FC
+        ★ #1592: query_mode 传入当前查询模式 —— direct（外脑）模式下快车道降级为
+        仅本地操作/本地数据分支（时间这类模型已注入分钟级时钟、答得准的不再劫持）"""
         try:
             from src.core.agent_runner import run_script_agent
             # ★ 2026-09-16 防御纵深：即使调用方忘了剥离小窗上下文，快车道也只匹配用户原话
@@ -7470,16 +7535,48 @@ with open(os.path.join('skills', 'my_skill.md'), 'w', encoding='utf-8') as f:
                     if sw_match:
                         result = call_tool('check_software', name=sw_match.group(1))
                         output = _json.dumps(result, ensure_ascii=False) if isinstance(result, dict) else str(result)
+                        output = f"🔍 {output}" + self._FASTLANE_HINT
+                        self._record_fastlane_hit(user_message)
                         if stream:
-                            yield ("text", f"🔍 {output}")
+                            yield ("text", output)
                         return output
 
-                # get_time: 几点/时间
-                if any(k in msg for k in ['几点', '现在时间', '什么时间', 'current time']):
+                # get_time: 时间问句
+                # ★ #1592（2026-12-06）收紧触发词（用户实测实锤：「什么时间下雪」被劫持成报当前时间）：
+                #   ① 触发词收紧——裸「几点」砍掉（「孩子几点睡觉好」也中过），必须「现在几点/
+                #      几点了/几点钟/现在时间/当前时间/什么时间/今天几号/今天日期/今天星期几」整词；
+                #   ② 否定护栏——句中含事件/未来/历史标记（下雪/下雨/下班/哪天/去年/第一次/发生…）
+                #      或「适合/应该」类建议句式一律不拦，交模型回答；
+                #   ③ 长度护栏——≤20 字才算纯时间问句，长句大概率在问别的事；
+                #   ④ direct（外脑）模式整支跳过——模型管线已注入分钟级当前时间（L5128+），
+                #      外脑答时间又准又不劫持；快车道只保 kb_only 本地模式。
+                _TIME_BLOCKERS = ('下雪', '下雨', '下架', '下载', '下班', '上学', '放学', '放假', '开学',
+                                  '开会', '发布', '上映', '开播', '开赛', '比赛', '春晚', '生日',
+                                  '到期', '过期', '结束', '开始', '去年', '明年', '前年', '哪天',
+                                  '哪年', '哪一年', '第一次', '首次', '发生', '历史', '的时候',
+                                  '之前', '之后', '以后', '季节', '入伏', '数九', '汛期', '供暖',
+                                  '适合', '应该', '合适', '最佳', '最好', '建议', '睡觉', '起床',
+                                  '吃饭', '吃药', '锻炼', '运动', '跑步', '开门', '关门', '营业')
+                _time_trig = any(k in msg for k in ('现在几点', '几点了', '几点钟', '现在时间',
+                                                    '当前时间', '什么时间', '今天几号', '今天日期',
+                                                    '今天星期几', 'current time', 'what time'))
+                # 锚点护栏（枚举穷不尽的结构性兜底）：问句必须锚在"现在"——
+                # 含 现在/今天/当前，或整句归一化后就是触发词本身。
+                # 「火车什么时间到烟台」无锚点 → 交模型（实测漏网实锤修复）
+                _norm_m = self._norm_retry_text(msg)
+                _time_anchor = (any(k in msg for k in ('现在', '今天', '当前'))
+                                or _norm_m in ('几点', '几点了', '几点钟', '现在时间', '什么时间',
+                                               '当前时间', '今天几号', '今天星期几', '几号', '时间'))
+                _time_pure = (_time_trig and _time_anchor
+                              and len(msg) <= 20
+                              and not any(k in msg for k in _TIME_BLOCKERS))
+                if _time_pure and query_mode != 'direct':
                     result = call_tool('get_time')
                     output = result.get('time', str(result)) if isinstance(result, dict) else str(result)
+                    output = f"🕐 {output}" + self._FASTLANE_HINT
+                    self._record_fastlane_hit(user_message)
                     if stream:
-                        yield ("text", f"🕐 {output}")
+                        yield ("text", output)
                     return output
 
             except Exception as e:

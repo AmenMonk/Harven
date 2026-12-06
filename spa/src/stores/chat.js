@@ -29,12 +29,14 @@ export const useChatStore = defineStore('chat', () => {
       body: JSON.stringify({ query_mode: queryMode.value }) }).catch(() => {})
   }
 
-  // ★ 2026-09-14 C批：协作模式（外脑设计 → 本地执行）
-  // 打开时强制 queryMode=kb_only（本地执行），发送体带 collab_mode；
-  // 关闭发 'off' 保证按钮就是唯一真相（后端 collab_mode_override 优先于 config）
-  // ★ 方案A：collabMode 支持 cloud_local（智能协作）/ local_dual（本地协作）
+  // ★ #1592（2026-12-06）协作开关污染修复（B档）：
+  //   病根：旧版 setCollab(true) 调 _persistMode() 把 query_mode='kb_only' 写进
+  //   localStorage + 后端偏好，关协作再读回来时用户自选的外脑已被悄悄改成 kb_only。
+  //   修法：协作开关只改内存态（发送体 collab_mode 本来就单独传，后端 override 优先），
+  //   用户自选模式单独记在 _userMode，永不写盘，关协作原样恢复。
   const collabOn = ref(localStorage.getItem('harven_spa_collab_on') === '1')
   const collabMode = ref(localStorage.getItem('harven_spa_collab_mode') || 'cloud_local')
+  let _userMode = queryMode.value   // 用户自己选的查询模式（协作开关不许碰）
   function setCollab(on, mode) {
     collabOn.value = !!on
     localStorage.setItem('harven_spa_collab_on', collabOn.value ? '1' : '0')
@@ -43,18 +45,37 @@ export const useChatStore = defineStore('chat', () => {
       localStorage.setItem('harven_spa_collab_mode', mode)
     }
     if (collabOn.value) {
-      queryMode.value = 'kb_only' // 协作 = 本地执行
-      _persistMode()
+      // 协作 = 本地执行：只改内存态供本会话发送，不动 localStorage / 后端偏好
+      queryMode.value = 'kb_only'
       if (currentId.value) {
         convMeta.value[currentId.value] = { ...(convMeta.value[currentId.value] || {}), mode: 'collab' }
         saveConvMeta()
       }
     } else {
-      // ★ #1247 关协作 → 恢复用户自己选的模式（不再留在协作强制态）
-      queryMode.value = localStorage.getItem('harven_spa_query_mode') === 'kb_only' ? 'kb_only' : 'direct'
-      _persistMode()
+      // 关协作 → 恢复用户自选模式（内存恢复，不写盘——写盘只发生在 setMode 用户主动切换）
+      queryMode.value = _userMode
     }
   }
+
+  // ★ #1592 一次性清污染：旧版只要开过协作，localStorage 查询模式就被写成 kb_only。
+  //   签名 = 协作开关还开着 && 存储模式是 kb_only（新版开协作不再写存储，此组合只剩旧污染）。
+  //   处理：删 localStorage 键 + 清后端偏好行，让后端按当前模型自动判定，拿回真实值。
+  ;(function _purgeCollabPollution() {
+    try {
+      if (localStorage.getItem('harven_spa_collab_on') !== '1') return
+      if (localStorage.getItem('harven_spa_query_mode') !== 'kb_only') return
+      localStorage.removeItem('harven_spa_query_mode')
+      fetch('/api/prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query_mode: 'clear' }) }).then(() =>
+        fetch('/api/prefs').then(r => r.json()).then(j => {
+          const auto = (j && (j.auto || j.query_mode)) || 'direct'
+          _userMode = auto === 'kb_only' ? 'kb_only' : 'direct'
+          if (!collabOn.value) queryMode.value = _userMode
+          try { localStorage.setItem('harven_spa_query_mode', _userMode) } catch (e) {}
+        }).catch(() => {})
+      ).catch(() => {})
+    } catch (e) {}
+  })()
 
   const currentTitle = computed(() => {
     if (!currentId.value) return '新对话'
@@ -150,6 +171,7 @@ export const useChatStore = defineStore('chat', () => {
 
   function setMode(m) {
     queryMode.value = m === 'kb_only' ? 'kb_only' : 'direct'
+    _userMode = queryMode.value   // ★ #1592 用户主动切换才更新自选模式（协作开关碰不到这里）
     _persistMode()   // ★ #1247 刷新/重启保持用户选择
     if (currentId.value) {
       convMeta.value[currentId.value] = { ...(convMeta.value[currentId.value] || {}), mode: queryMode.value }
