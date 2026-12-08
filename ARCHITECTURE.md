@@ -54,7 +54,7 @@ flowchart TB
     subgraph Models["🧠 模型阵营 (用户选谁用谁, 严禁偷换)"]
         Local["🏠 本地: Ollama / GGUF<br/>deepseek-r1:14b / qwen3:8b"]
         Cloud["☁️ 外脑: DeepSeek / GLM / 豆包…<br/>按 current_model 阵营直连不回落"]
-        Vision["👁️ 视觉: HarvenEye<br/>YoloX + CLIP + Qwen-VL"]
+        Vision["👁️ 视觉: 内置视觉大脑<br/>YoloX + CLIP + Qwen-VL"]
         Face["👤 人脸引擎 (facex)<br/>YuNet 检测 + SFace 嵌入<br/>发图先遣队认家人/人脸归册"]
         Vertical["🎯 垂直模型: 医疗/音乐/语音/代码"]
     end
@@ -141,7 +141,7 @@ flowchart TB
 | 面板体系（29 面板/三级抽取） | `src/core/panel_manager.py` + `panel_assist.py` |
 | 本地推理（GGUF/Ollama 递进） | `src/core/local_infer.py` |
 | 记忆梦境 | `src/core/memory_dreaming.py` |
-| 视觉管线 HarvenEye | `src/vision/` |
+| 视觉管线（内置视觉大脑，原 HarvenEye 已融合进本尊，#1565） | `src/vision/` |
 | 自建云端服务端 | 另见 [HarvenHub 自建部署包](https://github.com/AmenMonk/Harven/releases/tag/selfhost-harvenhub-v2) |
 
 ## 5️⃣ 技术栈一览

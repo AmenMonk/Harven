@@ -18,16 +18,17 @@
 
 ---
 
-## 📥 Downloads (v0.3.2 r51)
+## 📥 Downloads (v0.3.2 r59)
 
 | Package | Size | Includes | Best for |
 |---------|------|----------|----------|
-| **[Windows 标准版](https://github.com/AmenMonk/Harven/releases/latest)** | ~709 MB | Python 3.13 + YoloX + chinese-clip | Most users (album auto-classify works out-of-box) |
-| **[Windows 轻量版](https://github.com/AmenMonk/Harven/releases/latest)** | ~50 MB | Python 3.13 + YoloX | Minimal footprint (vision models download on demand) |
-| **[Windows 完全体](https://github.com/AmenMonk/Harven/releases/latest)** | ~3.9 GB (3 split parts) | + Qwen3-VL-4B vision brain + llama-cpp | Fully offline, zero-download experience |
-| Linux / macOS | coming soon | — | Code is cross-platform; packages on the way |
+| **[Windows 标准版](https://github.com/AmenMonk/Harven/releases/latest)** | ~799 MB | Python 3.13 + detection/album-classify/face/liveness/embedding bases all bundled | Most users (album auto-classify works out-of-box) |
+| **[Windows 轻量版](https://github.com/AmenMonk/Harven/releases/latest)** | ~140 MB | Python 3.13 + detection/face/liveness/embedding bases (no album-classify base) | Minimal footprint (classify base downloads on demand) |
+| **[Linux 标准版](https://github.com/AmenMonk/Harven/releases/latest)** | ~913 MB | Same bases as Windows standard | Linux users |
+| **[macOS 标准版](https://github.com/AmenMonk/Harven/releases/latest)** | ~857 MB | Same bases as Windows standard | Mac users |
 
 **No Python installation required** — built-in Python 3.13 runtime. Extract → double-click `安装哈文.bat` → done. One click, no wizards.
+Large models (chat brain, vision VLM) are not bundled — download what fits your hardware from the Model Center after setup.
 
 > 📦 磁盘镜像：[HarvenHub](https://harvenhub.com) 同步提供全部安装包下载。
 
@@ -80,21 +81,21 @@ User: "帮我加一个天气查询功能"
 ### 3. 🤝 Collaboration Pipeline (多模型接力流水线)
 | Capability | Description |
 |-----------|-------------|
-| **自由编排** | Chain any participants: external brains / local models / HarvenEye / generation stations — in any order |
+| **自由编排** | Chain any participants: external brains / local models / vision brain / generation stations — in any order |
 | **分段命令** | Type `歌词创作 / 音乐生成 / 品评` — slashes become pipeline stages |
-| **HarvenEye 站** | The vision brain (YOLO + CLIP + VLM) works as a pipeline station too |
+| **视觉大脑站** | The vision brain (YOLO + CLIP + VLM) works as a pipeline station too |
 
 *Single-model chatbots can't do this. Harven orchestrates multiple models like a team.*
 
 ### 4. 🎨 Vertical Model Orchestration (专业执行)
 
-> 💡 **All vertical models are optional** — packages ship with no models bundled. Download what fits your hardware and needs from the Model Center; skip them entirely and everything else works. HarvenEye's base VLM is swappable too (bigger = smarter, smaller = lighter on VRAM).
+> 💡 **Large models are optional** — packages ship without chat brains or vision VLMs bundled. Download what fits your hardware and needs from the Model Center; skip them entirely and everything else works. Small bases (detection / album classify / face / liveness / embedding) are bundled and work out-of-box. The vision VLM base is swappable too (bigger = smarter, smaller = lighter on VRAM).
 
 | Model | Capability |
 |-------|-----------|
 | ACE-Step (optional) | Full-song generation (lyrics + style → WAV/MP3, auto-transcoded, in-chat player) |
 | Stable Diffusion (optional) | Image generation |
-| HarvenEye | Vision brain: YOLO detection + CLIP semantics + **swappable VLM base** + face engine; also a local general model that can handle general tasks (Q&A etc.) — capability scales with the base model |
+| 视觉大脑（内置） | Vision brain: YOLO detection + CLIP semantics + **swappable VLM base** + face engine; also handles general tasks (Q&A etc.) — capability scales with the VLM base |
 | Face Engine | YuNet detection + SFace embedding: recognize family members, auto-organize photo albums |
 | MiniCPM-V (optional) | Image understanding |
 | HuaTuo (optional) | Medical Q&A |
@@ -110,7 +111,7 @@ User: "帮我加一个天气查询功能"
 - 🤖 **External Brain** — GPT/DeepSeek/GLM/Doubao + knowledge base + skills
 - 🎨 **Vertical Mode** — Music/image/voice/medical specialized execution
 - ⛓️ **Collaboration Pipeline** — Multi-model relay with drag-and-drop staging, save = live
-- 👁️ **HarvenEye** — Vision brain: object detection, album classify, photo Q&A, face recognition
+- 👁️ **视觉大脑** — Vision brain: object detection, album classify, photo Q&A, face recognition
 - 🏠 **Butler Agenda** — 0-token declarative rule engine, 30s heartbeat watch over your life data
 - 🌐 **Web Search** — Bing built-in + SearXNG enhancement
 - 🎙️ **Voice Input** — faster-whisper STT, language follows UI
@@ -159,7 +160,7 @@ User: "帮我加一个天气查询功能"
 
 ### Windows (v0.3.2)
 ```bash
-# 1. Download HarvenAI_v0.3.2_standard_Windows_r51.zip  (~709 MB)
+# 1. Download HarvenAI_v0.3.2_standard_Windows_20261207_r59.zip  (~799 MB)
 # 2. Extract
 # 3. Double-click 安装哈文.bat   ← one click, fully automatic
 # 4. Browser opens http://localhost:7000
@@ -167,7 +168,7 @@ User: "帮我加一个天气查询功能"
 ```
 
 ### Linux / macOS
-Packages coming soon. Meanwhile, run from source:
+Packages are ready (standard edition, see the download table above): download the zip for your platform → extract → run `install.sh`. Prefer running from source:
 ```bash
 git clone https://github.com/AmenMonk/Harven.git
 cd Harven

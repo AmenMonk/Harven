@@ -15,16 +15,17 @@
 
 ---
 
-## 📥 下载安装（v0.3.2 r51）
+## 📥 下载安装（v0.3.2 r59）
 
 | 安装包 | 体积 | 内含 | 适合谁 |
 |---------|------|----------|----------|
-| **[Windows 标准版](https://github.com/AmenMonk/Harven/releases/latest)** | ~709 MB | Python 3.13 + YoloX + chinese-clip | 大多数用户（相册自动分类开箱即用） |
-| **[Windows 轻量版](https://github.com/AmenMonk/Harven/releases/latest)** | ~50 MB | Python 3.13 + YoloX | 精简党（视觉模型联网后按需下载） |
-| **[Windows 完全体](https://github.com/AmenMonk/Harven/releases/latest)** | ~3.9 GB（3 个分卷） | + Qwen3-VL-4B 视觉大脑 + llama-cpp | 完全离线、下载一次到位 |
-| Linux / macOS | 敬请期待 | — | 代码本身跨平台，安装包在路上 |
+| **[Windows 标准版](https://github.com/AmenMonk/Harven/releases/latest)** | ~799 MB | Python 3.13 + 检测/相册分类/人脸/活体/知识库嵌入底座全内置 | 大多数用户（相册自动分类开箱即用） |
+| **[Windows 轻量版](https://github.com/AmenMonk/Harven/releases/latest)** | ~140 MB | Python 3.13 + 检测/人脸/活体/嵌入底座（不含相册分类底座） | 精简党（分类底座联网后按需下载） |
+| **[Linux 标准版](https://github.com/AmenMonk/Harven/releases/latest)** | ~913 MB | 同 Windows 标准版 | Linux 用户 |
+| **[macOS 标准版](https://github.com/AmenMonk/Harven/releases/latest)** | ~857 MB | 同 Windows 标准版 | Mac 用户 |
 
 **不需要装 Python**——运行时已内置。解压 → 双击 `安装哈文.bat` → 浏览器自动打开，全程一次点击没有下一步。
+看图大底座（Qwen3-VL 等）与对话大模型不随包携带，装好后按你的硬件在模型中心按需下载。
 
 > 📦 备用通道：[HarvenHub](https://harvenhub.com) 同步提供全部安装包。
 
@@ -74,19 +75,19 @@
 ### 3. 🤝 多模型接力流水线
 | 能力 | 说明 |
 |-----------|-------------|
-| **自由编排** | 外脑 / 本地模型 / HarvenEye / 生成站任意串联，拖拽即编排，保存即生效 |
+| **自由编排** | 外脑 / 本地模型 / 视觉大脑 / 生成站任意串联，拖拽即编排，保存即生效 |
 | **分段命令** | 一句话里用 `/` 分段：`歌词创作 / 音乐生成 / 品评`，斜杠变流水线工位 |
-| **HarvenEye 工位** | 视觉大脑（YOLO + CLIP + VLM）也能当流水线一站 |
+| **视觉大脑工位** | 看图大脑（YOLO + CLIP + VLM）也能当流水线一站 |
 
 ### 4. 🎨 垂直模型编排（专业活专业模型干）
 
-> 💡 **垂直模型全部是可选组件，不捆绑不安插**——安装包不带任何模型，你根据自己的电脑配置和需要，在模型中心自行下载启用；不装也完全不影响其他功能。HarvenEye 同理：底座通用模型可更换（换大的更聪明，换小的省显存）。
+> 💡 **大模型全部是可选组件，不捆绑不安插**——安装包不带对话大脑、看图大底座这类大模型，你根据自己的电脑配置和需要，在模型中心自行下载启用；不装也完全不影响其他功能。检测、相册分类、人脸识别、知识库检索这些小底座已随包内置，装完即用。看图底座同样可更换（换大的更聪明，换小的省显存）。
 
 | 模型 | 干什么 |
 |-------|-----------|
 | ACE-Step（可选） | 整首歌生成（词+曲风 → WAV/MP3，聊天框内直接播放） |
 | Stable Diffusion（可选） | 图片生成 |
-| HarvenEye | 视觉大脑：YOLO 检测 + CLIP 语义 + **可更换 VLM 底座** + 人脸引擎；它也是本地通用模型，能干通用模型的活（知识问答等），能力随底座大小 |
+| 视觉大脑（内置） | YOLO 检测 + CLIP 语义 + **可更换 VLM 底座** + 人脸引擎；也能干通用模型的活（知识问答等），能力随看图底座大小 |
 | 人脸引擎 | YuNet 检测 + SFace 嵌入，认家人、照片自动归册 |
 | MiniCPM-V（可选） | 图片理解 |
 | 华佗（可选） | 医疗问答 |
@@ -102,7 +103,7 @@
 - 🤖 **外脑模式** — DeepSeek/GLM/豆包 + 知识库 + 技能
 - 🎨 **垂直模式** — 音乐/图片/语音/医疗专业直答
 - ⛓️ **协作流水线** — 多模型接力，拖拽编排
-- 👁️ **HarvenEye** — 视觉大脑：识物/相册分类/照片问答/人脸识别
+- 👁️ **视觉大脑** — 识物/相册分类/照片问答/人脸识别
 - 🏠 **管家议程** — 零 token 声明式规则引擎，30 秒心跳盯着你家的数据
 - 🌐 **联网搜索** — 内置 Bing + 可选 SearXNG
 - 🎙️ **语音输入** — faster-whisper 本地转写
@@ -136,7 +137,7 @@
 - 💬 **IM 渠道** — 企业微信/钉钉/飞书
 - 🏠 **IoT 控制** — MQTT/HTTP/WebSocket + **AI 生成驱动**
 - 🛒 **HarvenHub 市场** — 社区共享 Skill/Agent/Bundle
-- 🏗️ **自建云端** — HarvenHub 服务端开源可自部署（[部署包](https://github.com/AmenMonk/Harven/releases/tag/selfhost-harvenhub-v2)）
+- 🏗️ **自建云端** — HarvenHub 服务端开源可自部署
 
 ### 🎨 个性化
 - 🌗 **主题** — 深色/浅色/跟随系统
@@ -151,7 +152,7 @@
 
 ### Windows（v0.3.2）
 ```bash
-# 1. 下载 HarvenAI_v0.3.2_standard_Windows_r51.zip（约 709 MB）
+# 1. 下载 HarvenAI_v0.3.2_standard_Windows_20261207_r59.zip（约 799 MB）
 # 2. 解压
 # 3. 双击 安装哈文.bat   ← 一键全自动
 # 4. 浏览器自动打开 http://localhost:7000
@@ -159,7 +160,7 @@
 ```
 
 ### Linux / macOS
-安装包在路上，先跑源码：
+安装包已就位（标准版，见上方下载表）：下载对应平台的 zip → 解压 → 运行 `install.sh`（`bash install.sh`）。想折腾源码也行：
 ```bash
 git clone https://github.com/AmenMonk/Harven.git
 cd Harven
